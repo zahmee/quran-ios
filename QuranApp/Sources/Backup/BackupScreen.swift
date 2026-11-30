@@ -22,6 +22,7 @@ struct BackupScreen: View {
     @State private var message: (text: String, error: Bool)?
     @State private var pending: BackupSnapshot?
     @State private var takeDisplay = true
+    @State private var tab = 0
     @AppStorage("last_backup_at") private var lastBackupAt: Double = 0
     @AppStorage("last_backup_name") private var lastBackupName = ""
     @Environment(\.appColors) private var colors
@@ -46,6 +47,12 @@ struct BackupScreen: View {
         OverlayScreen(title: "النسخ الاحتياطي", subtitle: "في حسابك السحابي أو في ملف تختاره", onBack: model.close) {
             ScrollView {
                 VStack(spacing: 16) {
+                    if CloudService.available {
+                        MushafSegmentedTabs(tabs: [.init(id: 0, label: "النسخ"), .init(id: 1, label: "السجل")], selection: $tab)
+                    }
+                    if tab == 1 {
+                        CloudHistoryView(model: model)
+                    } else {
                     SettingsPanel(symbol: "doc.zipper", title: "النسخ في ملف",
                                   body_: "نسخة تحمل موضع القراءة والعلامات والتقدّم والجلسات والختمات والملاحظات والإعدادات، تحفظها حيث تشاء وتسترجعها على هذا الجهاز أو غيره، ولو كان أندرويد.") {
                         VStack(spacing: 10) {
@@ -63,9 +70,7 @@ struct BackupScreen: View {
                                 .foregroundStyle(message.error ? colors.error : colors.primary).padding(.top, 6)
                         }
                     }
-                    MushafPanel {
-                        MushafSectionHeader(symbol: "icloud", title: "الحساب السحابي",
-                                            body_: "النسخ التلقائي اليومي والمزامنة بين الأجهزة يحتاجان ربط التطبيق بحساب Firebase الخاص بنتلو، ويُفعَّلان حين يُضاف إعداده إلى نسخة iOS.")
+                    CloudBackupSection(model: model, onRestore: { snap, _ in pending = snap }, message: $message)
                     }
                 }
                 .padding(16)

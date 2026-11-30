@@ -47,6 +47,16 @@ struct ReaderScreen: View {
                         .ignoresSafeArea()
                 }
 
+                VStack(spacing: 10) {
+                    Spacer()
+                    if model.overlays.isEmpty {
+                        ElsewhereBanner(model: model)
+                        CloudProblemsBar(model: model)
+                    }
+                }
+                .padding(.bottom, geo.safeAreaInsets.bottom + 24)
+                .animation(.easeInOut(duration: 0.25), value: model.cloud.elsewhere)
+
                 if let selected = model.selected, model.explanation == nil {
                     AyahActionCard(model: model, marker: selected, fill: fill, containerSize: geo.size)
                         .ignoresSafeArea()
@@ -152,9 +162,14 @@ struct ReaderScreen: View {
         }
         .onChange(of: scenePhase) { _, phase in
             model.setActive(phase == .active)
+            if phase == .active { model.cloud.onForeground() } else if phase == .background { model.cloud.onBackground() }
             UIApplication.shared.isIdleTimerDisabled = phase == .active && store.keepScreenOn
         }
         .onChange(of: store.keepScreenOn) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
+        .onChange(of: store.bookmarks[0].verseKey) { _, key in
+            model.cloud.recordGoldBookmark(key: key, page: key.flatMap { model.data?.byKey[$0]?.page })
+        }
+        .onChange(of: NetworkMonitor.shared.isOnline) { _, online in model.cloud.onNetworkChange(online: online) }
     }
 
     private var edgeMargin: CGFloat {

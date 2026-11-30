@@ -2,7 +2,13 @@ import SwiftUI
 
 @main
 struct QuranApp: App {
-    @State private var model = ReaderModel(store: ReadingStore())
+    @State private var model: ReaderModel
+
+    init() {
+        CloudService.configure()
+        CloudService.registerBackgroundTask()
+        _model = State(initialValue: ReaderModel(store: ReadingStore()))
+    }
 
     var body: some Scene {
         WindowGroup {

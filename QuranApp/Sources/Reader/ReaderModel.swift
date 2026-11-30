@@ -54,6 +54,7 @@ final class ReaderModel {
     private(set) var tracker: ReadingSessionTracker
     var appActive = true
     var bookmarkManagerOpen = false
+    let cloud = CloudService()
 
     init(store: ReadingStore) {
         self.store = store
@@ -61,6 +62,9 @@ final class ReaderModel {
         pagerPosition = store.lastPage
         tracker = ReadingSessionTracker(page: store.lastPage)
         if store.khatmaStartedAt == 0 { store.khatmaStartedAt = Self.nowMs }
+        cloud.model = self
+        CloudService.shared = cloud
+        cloud.reconcile()
     }
 
     static var nowMs: Int64 { Int64(Date.now.timeIntervalSince1970 * 1000) }
@@ -90,6 +94,7 @@ final class ReaderModel {
         currentPage = page
         if let selected, selected.page != page, explanation == nil { self.selected = nil }
         if search.showReturnChip, let r = search.returnPage, abs(page - r) > 2 { search.showReturnChip = false }
+        if page != store.lastPage { cloud.recordPageTurn() }
         store.lastPage = page
         apply(tracker.pageChanged(page))
         if store.showReadingPosition { positionToken += 1 }
@@ -215,6 +220,7 @@ final class ReaderModel {
         stats.insertKhatma(completedAt: now, startedAt: started, durationDays: Int((now - started) / 86_400_000),
                            pagesRead: QuranData.pageCount)
         resetCycle(now: now)
+        cloud.requestPush()
     }
 
     func resetCycle(now: Int64 = nowMs) {
