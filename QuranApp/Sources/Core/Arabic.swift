@@ -19,11 +19,20 @@ enum Arabic {
 
     /// Accepts Western, Arabic-Indic and Persian digits; ignores anything else.
     static func parseInt(_ text: String) -> Int? {
-        let western = text.compactMap { ch -> Character? in
-            guard let v = ch.wholeNumberValue else { return nil }
-            return Character(String(v))
+        let western = text.compactMap(westernDigit)
+        return western.isEmpty ? nil : Int(String(western.prefix(9)))
+    }
+
+    /// `0`–`9` for a Western, Arabic-Indic or Persian digit; nil for anything else (including
+    /// 十 or ⑩, whose numeric value is more than one digit).
+    static func westernDigit(_ ch: Character) -> Character? {
+        guard ch.unicodeScalars.count == 1, let s = ch.unicodeScalars.first else { return nil }
+        switch s.value {
+        case 0x30...0x39: return ch
+        case 0x0660...0x0669: return Character(Unicode.Scalar(0x30 + s.value - 0x0660)!)
+        case 0x06F0...0x06F9: return Character(Unicode.Scalar(0x30 + s.value - 0x06F0)!)
+        default: return nil
         }
-        return western.isEmpty ? nil : Int(String(western))
     }
 
     /// `m:ss` or `h:mm:ss` in Arabic digits.

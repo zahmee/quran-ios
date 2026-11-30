@@ -1,3 +1,4 @@
+import UIKit
 import Compression
 import CryptoKit
 import Foundation
@@ -90,7 +91,6 @@ final class PackStore {
     private(set) var offline = false
     private(set) var isExpensiveNetwork = false
 
-    @ObservationIgnored private var jobs: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var handles: [String: SQLiteDB] = [:]
     @ObservationIgnored private let monitor = NWPathMonitor()
 
@@ -111,6 +111,8 @@ final class PackStore {
         monitor.start(queue: .global(qos: .utility))
         refreshInstalled()
         loadCachedCatalog()
+        reconnect()
+        installLeftovers()
     }
 
     // MARK: Catalog
@@ -206,17 +208,78 @@ final class PackStore {
 
     // MARK: Download → verify → install (spec 02 §7.4)
 
+    /// Downloads run in a system background session, so they go on with the app closed. A failed
+    /// transfer leaves resume data, so the next try continues where it stopped.
+    static let sessionId = "com.zahmee.QuranApp.packs"
+    private static let maxAttempts = 5
+    @ObservationIgnored private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.background(withIdentifier: Self.sessionId)
+        config.sessionSendsLaunchEvents = true
+        config.isDiscretionary = false
+        return URLSession(configuration: config, delegate: PackSessionDelegate(), delegateQueue: .main)
+    }()
+    @ObservationIgnored private var tasks: [String: URLSessionDownloadTask] = [:]
+    @ObservationIgnored private var attempts: [String: Int] = [:]
+    @ObservationIgnored private var expensiveAllowed: [String: Bool] = [:]
+
+    /// Reattaches to transfers the system kept running while the app was closed.
+    func reconnect() {
+        session.getAllTasks { all in
+            let found = all.compactMap { t -> (String, URLSessionDownloadTask)? in
+                guard let d = t as? URLSessionDownloadTask, d.state == .running || d.state == .suspended,
+                      let id = d.taskDescription else { return nil }
+                return (id, d)
+            }
+            Task { @MainActor in
+                for (id, task) in found where PackStore.shared.tasks[id] == nil {
+                    PackStore.shared.tasks[id] = task
+                    if PackStore.shared.states[id] == nil {
+                        let total = self.catalogEntry(id)?.compressedBytes ?? task.countOfBytesExpectedToReceive
+                        PackStore.shared.states[id] = .downloading(done: task.countOfBytesReceived, total: max(total, 0))
+                    }
+                }
+            }
+        }
+    }
+
+    private static func resumeFile(_ id: String) -> URL { dir.appending(path: "\(id).resume") }
+
     func download(_ pack: CatalogPack, allowExpensive: Bool) {
-        jobs[pack.id]?.cancel()
+        tasks[pack.id]?.cancel()
+        tasks[pack.id] = nil
+        attempts[pack.id] = 0
+        expensiveAllowed[pack.id] = allowExpensive
+        if let free = try? Self.dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
+           free < pack.compressedBytes + pack.installedBytes + 5 * 1024 * 1024 {
+            states[pack.id] = .failed(.space)
+            return
+        }
         states[pack.id] = .queued(waitsForWifi: !allowExpensive && isExpensiveNetwork, failedAttempts: 0)
-        jobs[pack.id] = Task { await run(pack, allowExpensive: allowExpensive) }
+        start(pack)
+    }
+
+    private func start(_ pack: CatalogPack) {
+        let task: URLSessionDownloadTask
+        if let data = try? Data(contentsOf: Self.resumeFile(pack.id)) {
+            try? FileManager.default.removeItem(at: Self.resumeFile(pack.id))
+            task = session.downloadTask(withResumeData: data)
+        } else {
+            var request = URLRequest(url: pack.url)
+            request.setValue("Natlu (iOS)", forHTTPHeaderField: "User-Agent")
+            request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+            request.allowsExpensiveNetworkAccess = expensiveAllowed[pack.id] ?? true
+            task = session.downloadTask(with: request)
+        }
+        task.taskDescription = pack.id
+        tasks[pack.id] = task
+        task.resume()
     }
 
     func cancel(_ id: String) {
-        jobs[id]?.cancel()
-        jobs[id] = nil
+        tasks[id]?.cancel()
+        tasks[id] = nil
         states[id] = nil
-        for ext in ["gz.part", "db.tmp"] { try? FileManager.default.removeItem(at: Self.dir.appending(path: "\(id).\(ext)")) }
+        for ext in ["gz.part", "db.tmp", "resume"] { try? FileManager.default.removeItem(at: Self.dir.appending(path: "\(id).\(ext)")) }
     }
 
     func delete(_ id: String) {
@@ -226,38 +289,81 @@ final class PackStore {
         refreshInstalled()
     }
 
-    private func run(_ pack: CatalogPack, allowExpensive: Bool) async {
-        let part = Self.dir.appending(path: "\(pack.id).gz.part")
-        let tmp = Self.dir.appending(path: "\(pack.id).db.tmp")
-        defer { try? FileManager.default.removeItem(at: tmp) }
+    // Session events (main queue).
 
-        let existing = (try? part.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
-        if let free = try? Self.dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
-           free < (pack.compressedBytes - existing) + pack.installedBytes + 5 * 1024 * 1024 {
-            states[pack.id] = .failed(.space)
-            return
+    /// Only the task now tracked for `id` may change its state (a cancelled one can still call back).
+    fileprivate func isCurrent(_ id: String, _ task: URLSessionTask) -> Bool {
+        tasks[id]?.taskIdentifier == task.taskIdentifier
+    }
+
+    fileprivate func progress(_ id: String, task: URLSessionTask, done: Int64, total: Int64) {
+        guard isCurrent(id, task) else { return }
+        let expected = catalogEntry(id)?.compressedBytes ?? total
+        states[id] = .downloading(done: done, total: max(expected, 0))
+    }
+
+    /// The file is complete in `part`; checks it and installs it.
+    fileprivate func finished(_ id: String, task: URLSessionTask, part: URL) {
+        guard isCurrent(id, task) else { try? FileManager.default.removeItem(at: part); return }
+        tasks[id] = nil
+        guard let pack = catalogEntry(id) else { try? FileManager.default.removeItem(at: part); states[id] = nil; return }
+        installLater(pack, part: part)
+    }
+
+    /// Verifies and installs with background time, so a download that finished while the app was
+    /// closed is not cut off half-way; the system's wake-up is answered only afterwards.
+    private func installLater(_ pack: CatalogPack, part: URL) {
+        installing += 1
+        BackgroundTime.run {
+            await self.install(pack, part: part)
+            self.installing -= 1
+            if self.installing == 0 { BackgroundSessions.finish(Self.sessionId) }
         }
+    }
 
-        var attempt = 0
-        while true {
-            do {
-                try await fetch(pack, to: part, allowExpensive: allowExpensive)
-                break
-            } catch is CancellationError {
-                return
-            } catch PackError.corrupt {
-                try? FileManager.default.removeItem(at: part)
-                states[pack.id] = .failed(.corrupt)
-                return
-            } catch {
-                attempt += 1
-                if attempt >= 5 || Task.isCancelled { states[pack.id] = .failed(.network); return }
-                states[pack.id] = .queued(waitsForWifi: !allowExpensive && isExpensiveNetwork, failedAttempts: attempt)
-                try? await Task.sleep(for: .seconds(30 * (1 << (attempt - 1))))
-                if Task.isCancelled { return }
+    @ObservationIgnored fileprivate var installing = 0
+
+    /// A finished download left by an app that was ended before installing it.
+    private func installLeftovers() {
+        let parts = (try? FileManager.default.contentsOfDirectory(at: Self.dir, includingPropertiesForKeys: nil)) ?? []
+        for url in parts where url.lastPathComponent.hasSuffix(".gz.part") {
+            let id = String(url.lastPathComponent.dropLast(".gz.part".count))
+            if let pack = catalogEntry(id), tasks[id] == nil,
+               (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) == pack.compressedBytes {
+                installLater(pack, part: url)
+            } else if tasks[id] == nil {
+                try? FileManager.default.removeItem(at: url)
             }
         }
+    }
 
+    /// `error == nil` means the server answered with an HTTP error, or the file could not be kept.
+    fileprivate func failed(_ id: String, task: URLSessionTask, error: Error?) {
+        guard isCurrent(id, task) else { return }
+        tasks[id] = nil
+        let ns = error as NSError?
+        if (error as? URLError)?.code == .cancelled && ns?.userInfo[NSURLSessionDownloadTaskResumeData] == nil { return }
+        if let data = ns?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
+            try? data.write(to: Self.resumeFile(id))
+        } else {
+            // An HTTP error (say, an expired signed link replayed from resume data): start over.
+            try? FileManager.default.removeItem(at: Self.resumeFile(id))
+        }
+        guard let pack = catalogEntry(id) else { states[id] = .failed(.network); return }
+        let attempt = (attempts[id] ?? 0) + 1
+        attempts[id] = attempt
+        if attempt >= Self.maxAttempts { states[id] = .failed(.network); return }
+        let wifi = !(expensiveAllowed[id] ?? true) && isExpensiveNetwork
+        states[id] = .queued(waitsForWifi: wifi, failedAttempts: attempt)
+        Task {
+            try? await Task.sleep(for: .seconds(30 * (1 << (attempt - 1))))
+            if case .queued? = self.states[id], self.tasks[id] == nil { self.start(pack) }
+        }
+    }
+
+    private func install(_ pack: CatalogPack, part: URL) async {
+        let tmp = Self.dir.appending(path: "\(pack.id).db.tmp")
+        defer { try? FileManager.default.removeItem(at: tmp) }
         states[pack.id] = .verifying
         let result = await Task.detached { () -> PackError? in
             guard let digest = Self.sha256(part), digest == pack.sha256 else { return .corrupt }
@@ -270,8 +376,8 @@ final class PackStore {
             else { return .corrupt }
             return nil
         }.value
+        try? FileManager.default.removeItem(at: part)
         if let result {
-            try? FileManager.default.removeItem(at: part)
             states[pack.id] = .failed(result)
             return
         }
@@ -279,64 +385,8 @@ final class PackStore {
         let target = Self.dir.appending(path: "\(pack.id).db")
         try? FileManager.default.removeItem(at: target)
         do { try FileManager.default.moveItem(at: tmp, to: target) } catch { states[pack.id] = .failed(.corrupt); return }
-        try? FileManager.default.removeItem(at: part)
         states[pack.id] = nil
-        jobs[pack.id] = nil
         refreshInstalled()
-    }
-
-    /// Resumable download into `<id>.gz.part` with Range requests and throttled progress.
-    private func fetch(_ pack: CatalogPack, to part: URL, allowExpensive: Bool) async throws {
-        let fm = FileManager.default
-        var from = (try? part.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
-        if from > pack.compressedBytes { try? fm.removeItem(at: part); from = 0 }
-        if from == pack.compressedBytes { return }
-
-        var request = URLRequest(url: pack.url, timeoutInterval: 30)
-        request.setValue("Natlu (iOS)", forHTTPHeaderField: "User-Agent")
-        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        request.allowsExpensiveNetworkAccess = allowExpensive
-        if from > 0 { request.setValue("bytes=\(from)-", forHTTPHeaderField: "Range") }
-
-        let stream = ChunkStream(request: request)
-        defer { stream.cancel() }
-        var iterator = stream.chunks.makeAsyncIterator()
-        guard case .response(let response)? = try await iterator.next(),
-              let http = response as? HTTPURLResponse, http.url?.scheme == "https" else { throw PackError.network }
-        switch http.statusCode {
-        case 206:
-            let range = http.value(forHTTPHeaderField: "Content-Range") ?? ""
-            let start = range.firstMatch(of: /bytes\s+(\d+)-\d+\/(?:\d+|\*)/).flatMap { Int64($0.1) }
-            if start != from { try? fm.removeItem(at: part); throw PackError.network }
-        case 200:
-            from = 0
-            try? fm.removeItem(at: part)
-        case 416:
-            try? fm.removeItem(at: part)
-            throw PackError.network
-        default:
-            throw PackError.network
-        }
-        if !fm.fileExists(atPath: part.path(percentEncoded: false)) { fm.createFile(atPath: part.path(percentEncoded: false), contents: nil) }
-        let handle = try FileHandle(forWritingTo: part)
-        defer { try? handle.close() }
-        try handle.seekToEnd()
-
-        var written = from
-        var lastReport = Date.distantPast
-        states[pack.id] = .downloading(done: written, total: pack.compressedBytes)
-        while let event = try await iterator.next() {
-            guard case .data(let chunk) = event else { continue }
-            try Task.checkCancellation()
-            written += Int64(chunk.count)
-            if written > pack.compressedBytes { throw PackError.corrupt }
-            try handle.write(contentsOf: chunk)
-            if Date.now.timeIntervalSince(lastReport) > 0.5 {
-                lastReport = .now
-                states[pack.id] = .downloading(done: written, total: pack.compressedBytes)
-            }
-        }
-        guard written == pack.compressedBytes else { throw PackError.network }
     }
 
     nonisolated private static func sha256(_ url: URL) -> String? {
@@ -421,44 +471,39 @@ enum ByteSize {
 
 /// Delivers a URL response and its body as data chunks (far faster than byte-by-byte `AsyncBytes`).
 /// Redirects are followed only while they stay on HTTPS (max 5).
-final class ChunkStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    enum Event { case response(URLResponse), data(Data) }
 
-    let chunks: AsyncThrowingStream<Event, Error>
-    private let continuation: AsyncThrowingStream<Event, Error>.Continuation
-    private var session: URLSession?
-    private var redirects = 0
-
-    init(request: URLRequest) {
-        (chunks, continuation) = AsyncThrowingStream.makeStream(of: Event.self)
-        super.init()
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 30
-        let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
-        self.session = session
-        session.dataTask(with: request).resume()
+/// Background-session callbacks for tafsir packs; the finished file is moved before returning.
+final class PackSessionDelegate: NSObject, URLSessionDownloadDelegate {
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData _: Int64,
+                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        guard let id = downloadTask.taskDescription else { return }
+        MainActor.assumeIsolated { PackStore.shared.progress(id, task: downloadTask, done: totalBytesWritten, total: totalBytesExpectedToWrite) }
     }
 
-    func cancel() { session?.invalidateAndCancel() }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        redirects += 1
-        completionHandler(redirects <= 5 && request.url?.scheme == "https" ? request : nil)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        continuation.yield(.response(response))
-        completionHandler(.allow)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        continuation.yield(.data(data))
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let id = downloadTask.taskDescription else { return }
+        let ok = (downloadTask.response as? HTTPURLResponse).map { (200...299).contains($0.statusCode) } ?? false
+        let part = PackStore.dir.appending(path: "\(id).gz.part")
+        try? FileManager.default.removeItem(at: part)
+        guard ok else { return } // reported by didCompleteWithError
+        guard (try? FileManager.default.moveItem(at: location, to: part)) != nil else {
+            MainActor.assumeIsolated { PackStore.shared.failed(id, task: downloadTask, error: nil) }
+            return
+        }
+        MainActor.assumeIsolated { PackStore.shared.finished(id, task: downloadTask, part: part) }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error { continuation.finish(throwing: error) } else { continuation.finish() }
-        session.finishTasksAndInvalidate()
+        guard let id = task.taskDescription else { return }
+        let ok = (task.response as? HTTPURLResponse).map { (200...299).contains($0.statusCode) } ?? false
+        if error == nil && ok { return }
+        MainActor.assumeIsolated { PackStore.shared.failed(id, task: task, error: error) }
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        // If a pack is still installing, `installLater` answers the system when it is done.
+        MainActor.assumeIsolated {
+            if PackStore.shared.installing == 0 { BackgroundSessions.finish(session.configuration.identifier) }
+        }
     }
 }

@@ -20,6 +20,16 @@ struct ArabicTests {
         #expect(Arabic.parseInt("٢٥٥") == 255)
         #expect(Arabic.duration(75) == "١:١٥")
     }
+
+    /// 十 and ⑩ have a numeric value of 10; turning that into one Character used to crash.
+    @Test func parseIgnoresMultiDigitNumerals() {
+        #expect(Arabic.parseInt("十") == nil)
+        #expect(Arabic.parseInt("⑩5") == 5)
+        #expect(Arabic.parseInt("۱۲") == 12)
+        #expect(GoToPageSheet.filtered("4十5٦77") == "4567")
+        #expect(GoToPageSheet.page(from: "٦٠٥") == nil)
+        #expect(GoToPageSheet.page(from: "٦٠٤") == 604)
+    }
 }
 
 struct HitTestTests {

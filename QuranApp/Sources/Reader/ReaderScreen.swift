@@ -6,7 +6,6 @@ struct ReaderScreen: View {
     @Environment(\.appColors) private var colors
     @Environment(\.palette) private var palette
     @Environment(\.scenePhase) private var scenePhase
-    @State private var goToText = ""
 
     private var store: ReadingStore { model.store }
 
@@ -101,14 +100,13 @@ struct ReaderScreen: View {
         }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
-        .alert("الذهاب إلى صفحة", isPresented: $model.showGoTo) {
-            TextField("رقم الصفحة (١ – ٦٠٤)", text: $goToText)
-                .keyboardType(.numberPad)
-            Button("اذهب") {
-                if let p = Arabic.parseInt(goToText), (1...QuranData.pageCount).contains(p) { model.jump(to: p) }
-                goToText = ""
-            }
-            Button("إلغاء", role: .cancel) { goToText = "" }
+        .sheet(isPresented: $model.showGoTo) {
+            GoToPageSheet(current: model.currentPage) { model.jump(to: $0) }
+                .environment(\.palette, palette)
+                .environment(\.appColors, AppColors.for(palette))
+                .environment(\.layoutDirection, .rightToLeft)
+                .tint(AppColors.for(palette).primary)
+                .preferredColorScheme(palette.dark ? .dark : .light)
         }
         .task { await model.load() }
         .sheet(item: $model.explanation, onDismiss: { model.selected = nil }) { exp in
@@ -160,9 +158,16 @@ struct ReaderScreen: View {
             }
             .sheetChrome(palette: palette)
         }
-        .onChange(of: scenePhase) { _, phase in
-            model.setActive(phase == .active)
-            if phase == .active { model.cloud.onForeground() } else if phase == .background { model.cloud.onBackground() }
+        .onChange(of: scenePhase, initial: true) { old, phase in
+            switch phase {
+            case .active:
+                model.setActive(true)
+                if old != .active { model.cloud.onForeground() }
+            case .inactive: model.pauseReading()
+            default:
+                model.setActive(false)
+                model.cloud.onBackground()
+            }
             UIApplication.shared.isIdleTimerDisabled = phase == .active && store.keepScreenOn
         }
         .onChange(of: store.keepScreenOn) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
@@ -200,7 +205,8 @@ struct ReaderScreen: View {
                     noteOpacity: Double(store.noteMarkOpacity) / 100,
                     recitingKey: model.recitation.current?.verseKey,
                     stars: store.showReadingPosition && page == model.currentPage ? (model.data?.hizbStars[page] ?? []) : [],
-                    starToken: page == model.currentPage ? model.positionToken : 0
+                    starToken: page == model.currentPage ? model.positionToken : 0,
+                    scrollsInside: !store.verticalPaging
                 ) { marker, rect in
                     model.selected = marker
                     model.selectedScreenRect = rect

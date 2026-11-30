@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct QuranApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model: ReaderModel
 
     init() {

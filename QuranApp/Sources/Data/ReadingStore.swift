@@ -108,7 +108,8 @@ final class ReadingStore {
     var noteMarkOpacity: Int { didSet { set(noteMarkOpacity, "note_mark_opacity") } }
 
     // Header
-    var hiddenHeaderButtons: Set<String> { didSet { set(Array(hiddenHeaderButtons), "hidden_header_buttons") } }
+    /// Stored with the retired "bookmark2" so the load-time fold (below) leaves «العلامات» hidden.
+    var hiddenHeaderButtons: Set<String> { didSet { set(Array(hiddenHeaderButtons.union(["bookmark2"])), "hidden_header_buttons") } }
     var barButtons: Set<String> { didSet { set(Array(barButtons), "bar_buttons") } }
     var buttonColors: [String: String] { didSet { set(buttonColors.map { "\($0)=\($1)" }, "button_colors") } }
     var bigButtons: Bool { didSet { set(bigButtons, "big_buttons") } }

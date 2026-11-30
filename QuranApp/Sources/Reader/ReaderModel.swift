@@ -51,7 +51,18 @@ final class ReaderModel {
     var repeatFrom: AyahRef?
     var share: ShareRequest?
     var showReciterPicker = false
-    private(set) var tracker: ReadingSessionTracker
+    /// Not observed: it changes every second while reading, and nothing on screen needs that
+    /// (the session timer refreshes itself). `sessionStarted` is the one observed fact.
+    @ObservationIgnored private var trackerStore: ReadingSessionTracker
+    private(set) var sessionStarted = false
+    private(set) var tracker: ReadingSessionTracker {
+        get { trackerStore }
+        set {
+            trackerStore = newValue
+            let started = newValue.startedAt > 0
+            if started != sessionStarted { sessionStarted = started }
+        }
+    }
     var appActive = true
     var bookmarkManagerOpen = false
     let cloud = CloudService()
@@ -60,7 +71,7 @@ final class ReaderModel {
         self.store = store
         currentPage = store.lastPage
         pagerPosition = store.lastPage
-        tracker = ReadingSessionTracker(page: store.lastPage)
+        trackerStore = ReadingSessionTracker(page: store.lastPage)
         if store.khatmaStartedAt == 0 { store.khatmaStartedAt = Self.nowMs }
         cloud.model = self
         CloudService.shared = cloud
@@ -78,7 +89,9 @@ final class ReaderModel {
             Task { [weak self] in
                 while let self {
                     self.updateReading()
-                    self.apply(.init(visited: nil, read: self.tracker.tick()))
+                    // Only while reading: a mutating call on an idle tracker would still notify
+                    // observers and redraw the reader every second.
+                    if self.tracker.reading { self.apply(.init(visited: nil, read: self.tracker.tick())) }
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
@@ -126,6 +139,7 @@ final class ReaderModel {
     var readerVisible: Bool {
         appActive && overlays.isEmpty && selected == nil && !showGoTo && explanation == nil && noteTarget == nil
             && fawaedPage == nil && surahCardFor == nil && !bookmarkManagerOpen
+            && share == nil && repeatFrom == nil && !showReciterPicker && !recitation.mobileDataPrompt
     }
 
     func openExplanation(_ m: AyahMarker) {
@@ -172,7 +186,6 @@ final class ReaderModel {
 
     // MARK: Reading session
 
-    var sessionStarted: Bool { tracker.startedAt > 0 }
 
     func sessionSeconds(at _: Date) -> Int { Int(tracker.durationMs() / 1000) }
 
@@ -195,6 +208,12 @@ final class ReaderModel {
             stats.insertSession(startedAt: s.startedAt, endedAt: s.endedAt, startPage: s.startPage, endPage: s.endPage,
                                 pages: s.pages, durationMs: s.durationMs)
         }
+    }
+
+    /// Control Center, the app switcher or a call banner: pause, but keep the session (spec 04 §4.1).
+    func pauseReading() {
+        appActive = false
+        apply(tracker.setReading(false))
     }
 
     func setActive(_ active: Bool) {

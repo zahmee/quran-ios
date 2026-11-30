@@ -29,16 +29,34 @@ final class RecitationDownloads: NSObject {
 
     override private init() {
         super.init()
-        let config = URLSessionConfiguration.default
+        // A system background session: transfers go on with the app in the background or closed.
+        let config = URLSessionConfiguration.background(withIdentifier: Self.sessionId)
         config.httpMaximumConnectionsPerHost = 2
-        config.waitsForConnectivity = true
+        config.sessionSendsLaunchEvents = true
+        config.isDiscretionary = false
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
         if let data = try? Data(contentsOf: Self.indexFile), let list = try? JSONDecoder().decode([Item].self, from: data) {
-            for var item in list {
-                // Anything unfinished from an earlier run is shown as failed (retry restarts it).
-                if item.status != .done { item.status = .failed }
+            for item in list {
                 if item.status == .done, localFile(reciter: item.reciterId, surah: item.surah) == nil { continue }
                 items[item.id] = item
+            }
+        }
+        reconnect()
+    }
+
+    static let sessionId = "com.zahmee.QuranApp.recitation"
+
+    /// Picks up the transfers the system kept running; anything unfinished without one failed.
+    private func reconnect() {
+        session.getAllTasks { all in
+            let found = all.compactMap { t in (t as? URLSessionDownloadTask).flatMap { d in d.taskDescription.map { ($0, d) } } }
+            Task { @MainActor in
+                let me = RecitationDownloads.shared
+                for (id, task) in found { me.tasks[id] = task }
+                for (id, item) in me.items where item.status != .done && me.tasks[id] == nil {
+                    me.items[id]?.status = .failed
+                }
+                me.save()
             }
         }
     }
@@ -75,7 +93,11 @@ final class RecitationDownloads: NSObject {
     }
 
     private func start(_ id: String) {
-        guard let url = urls[id] ?? reconstructURL(id) else { return }
+        guard let url = urls[id] ?? reconstructURL(id) else {
+            items[id]?.status = .failed
+            save()
+            return
+        }
         var r = URLRequest(url: url)
         r.setValue("Natlu (iOS)", forHTTPHeaderField: "User-Agent")
         r.allowsExpensiveNetworkAccess = MobileDataPolicy.current == .allow
@@ -103,9 +125,20 @@ final class RecitationDownloads: NSObject {
     /// Mobile-data policy changed: restart waiting tasks with the new network rules.
     func policyChanged() {
         for (id, task) in tasks {
-            task.cancel()
-            start(id)
+            tasks[id] = nil
+            task.cancel { [weak self] data in
+                Task { @MainActor in self?.restart(id, resumeData: data) }
+            }
         }
+    }
+
+    /// Restarts with the current network rules, continuing from `resumeData` when there is some.
+    private func restart(_ id: String, resumeData: Data?) {
+        guard let data = resumeData else { start(id); return }
+        let task = session.downloadTask(withResumeData: data)
+        task.taskDescription = id
+        tasks[id] = task
+        task.resume()
     }
 
     func remove(_ item: Item) {
@@ -163,12 +196,18 @@ extension RecitationDownloads: URLSessionDownloadDelegate {
         } catch {}
     }
 
+    nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        MainActor.assumeIsolated { BackgroundSessions.finish(session.configuration.identifier) }
+    }
+
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let id = task.taskDescription else { return }
         let cancelled = (error as? URLError)?.code == .cancelled
         MainActor.assumeIsolated {
-            guard tasks[id] === task else { return }
-            if items[id]?.status != .done, !cancelled {
+            // Our own cancels (remove, policy change) already dropped the task from `tasks`; a
+            // cancel the system makes (Background App Refresh off, low resources) still has it.
+            guard tasks[id] === task || (tasks[id] == nil && !cancelled) else { return }
+            if items[id]?.status != .done {
                 items[id]?.status = .failed
                 tasks[id] = nil
                 save()

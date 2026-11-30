@@ -40,6 +40,9 @@ struct SearchCorpusTests {
     @Test func verseKey() async throws {
         let r = try await Self.index.search("2:255")
         #expect(r.ayahs.map(\.marker.verseKey) == ["2:255"])
+        // The Arabic keyboard types Arabic-Indic digits.
+        let arabic = try await Self.index.search("٢:٢٥٥")
+        #expect(arabic.ayahs.map(\.marker.verseKey) == ["2:255"])
         #expect(r.ayahs.first?.tier == .verse)
     }
 

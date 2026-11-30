@@ -14,7 +14,6 @@ struct CloudBackupSection: View {
     @State private var busy: String?
     @State private var toDelete: CloudBackupInfo?
     @State private var deletingAccount = false
-    @State private var deletePassword = ""
     @Environment(\.appColors) private var colors
 
     private var cloud: CloudService { model.cloud }
@@ -33,6 +32,11 @@ struct CloudBackupSection: View {
                 if let busy {
                     HStack { ProgressView(); Text(busy).font(AppFont.bodySmall) }
                 }
+                if let message {
+                    Text(message.text).font(AppFont.bodySmall)
+                        .foregroundStyle(message.error ? colors.error : colors.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .task(id: cloud.username) { if cloud.username != nil { await run("جارٍ تحميل النسخ…", quiet: true) { _ = try await cloud.list(); return nil } } }
@@ -46,11 +50,13 @@ struct CloudBackupSection: View {
         } message: {
             Text("تُحذف من حسابك نهائياً ولا يمكن استرجاعها. بياناتك على هذا الجهاز لا تتأثر.")
         }
-        .alert("حذف الحساب نهائياً؟", isPresented: $deletingAccount) {
-            SecureField("كلمة المرور للتأكيد", text: $deletePassword)
-            Button("حذف نهائي", role: .destructive) {
-                let pw = deletePassword
-                deletePassword = ""
+        .sheet(isPresented: $deletingAccount) {
+            TypedConfirmSheet(
+                title: "حذف الحساب نهائياً؟",
+                message: "يُحذف حسابك وكل نسخه من الخادم ولا يمكن التراجع. بياناتك على هذا الجهاز لا تتأثر.",
+                placeholder: "كلمة المرور للتأكيد", secure: true, actionTitle: "حذف نهائي",
+                accepts: { !$0.isEmpty }
+            ) { pw in
                 Task {
                     await run("جارٍ حذف الحساب…") {
                         try await cloud.deleteAccount(password: pw)
@@ -58,9 +64,8 @@ struct CloudBackupSection: View {
                     }
                 }
             }
-            Button("إلغاء", role: .cancel) { deletePassword = "" }
-        } message: {
-            Text("يُحذف حسابك وكل نسخه من الخادم ولا يمكن التراجع. بياناتك على هذا الجهاز لا تتأثر.")
+            .environment(\.appColors, colors)
+            .environment(\.layoutDirection, .rightToLeft)
         }
     }
 
@@ -95,6 +100,7 @@ struct CloudBackupSection: View {
         Group {
             if secure { SecureField(label, text: text) } else { TextField(label, text: text) }
         }
+        .arabicInput()
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .textContentType(secure ? (creating ? .newPassword : .password) : .username)

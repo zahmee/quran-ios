@@ -21,6 +21,7 @@ final class ShareMediaModel {
     private var audioKey = ""
     private var videoKey = ""
     private var job: Task<Void, Never>?
+    private var videoJob: Task<Void, Never>?
 
     let rec: RecitationController
     init(rec: RecitationController) { self.rec = rec }
@@ -41,6 +42,9 @@ final class ShareMediaModel {
         if key == audioKey, !force, case .ready = audio { return }
         audioKey = key
         job?.cancel()
+        videoJob?.cancel()
+        video = .idle
+        videoKey = ""
         audio = .working("جارٍ تحميل القرّاء…")
         job = Task {
             await rec.loadReciters()
@@ -80,7 +84,8 @@ final class ShareMediaModel {
         let segments = VideoPlan.segments(ayahs, timing: t, range: range, highlight: lit)
         let name = audioURL.deletingPathExtension().lastPathComponent
         video = .working("جارٍ رسم الصور ١ من \(Arabic.digits(segments.count))")
-        Task {
+        videoJob?.cancel()
+        videoJob = Task {
             var frames: [(CGImage, Int)] = []
             for (i, seg) in segments.enumerated() {
                 video = .working("جارٍ رسم الصور \(Arabic.digits(i + 1)) من \(Arabic.digits(segments.count))")
@@ -96,6 +101,7 @@ final class ShareMediaModel {
                     let card = ShareRenderer.card(text: text, palette: palette, framed: true, labels: labels, header: SurahHeaders.image(surah: a.surahNumber))
                     return VideoExport.frame(card: card, paper: UIColor(palette.paper))
                 }.value
+                guard !Task.isCancelled else { return }
                 guard let frame else { video = .failed(ClipExportError.failed.message(video: true)); return }
                 frames.append((frame, seg.durationMs))
             }
@@ -103,9 +109,10 @@ final class ShareMediaModel {
             let target = AudioClipExport.dir.appending(path: name + ".mp4")
             do {
                 try await VideoExport.write(frames: frames, audio: audioURL, to: target)
+                guard !Task.isCancelled else { return }
                 video = .ready(target)
             } catch {
-                video = .failed(ClipExportError.failed.message(video: true))
+                if !Task.isCancelled { video = .failed(ClipExportError.failed.message(video: true)) }
             }
         }
     }
@@ -120,6 +127,7 @@ struct ShareMediaSection: View {
     @State private var player: AVPlayer?
     @State private var playing = false
     @State private var toast: String?
+    @State private var pickingReciter = false
     @Environment(\.appColors) private var colors
 
     var body: some View {
@@ -130,7 +138,7 @@ struct ShareMediaSection: View {
                     Text(media.rec.reciter?.name ?? "…").font(AppFont.ui(15, .semibold))
                 }
                 Spacer()
-                Button("تغيير") { model.showReciterPicker = true }
+                Button("تغيير") { pickingReciter = true }
             }
             if let t = media.timing, ayahs.first?.ayahNumber == 1, ClipRange.hasOpening(t) {
                 Toggle(isOn: $media.withOpening) {
@@ -155,6 +163,18 @@ struct ShareMediaSection: View {
         .overlay(alignment: .bottom) { if let toast { ToastView(text: toast) } }
         .task(id: "\(media.rec.reciter?.id ?? 0)|\(media.withOpening)|\(ayahs.map(\.verseKey))") { media.prepareAudio(ayahs) }
         .onDisappear { player?.pause() }
+        .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)) { note in
+            guard let item = note.object as? AVPlayerItem, item === player?.currentItem else { return }
+            player?.seek(to: .zero)
+            playing = false
+        }
+        .onChange(of: media.audio) { _, _ in
+            player?.pause()
+            player = nil
+            playing = false
+        }
+        // The share sheet is already presented from the reader, so the picker hangs off this view.
+        .sheet(isPresented: $pickingReciter) { ReciterPicker(rec: media.rec).sheetChrome(palette: palette) }
     }
 
     @ViewBuilder
@@ -170,7 +190,7 @@ struct ShareMediaSection: View {
                 HStack(spacing: 12) {
                     Button {
                         if playing { player?.pause() } else {
-                            if player == nil { player = AVPlayer(url: url) }
+                            if (player?.currentItem?.asset as? AVURLAsset)?.url != url { player = AVPlayer(url: url) }
                             model.recitation.pause()
                             player?.play()
                         }

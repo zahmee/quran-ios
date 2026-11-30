@@ -29,8 +29,15 @@ struct NoteEditor: View {
     @State private var confirmDelete = false
     @State private var discarded = false
     @FocusState private var focused: Bool
+    @Environment(\.scenePhase) private var scenePhase
 
     private var existing: Note? { store.note(surah: target.surah, ayah: target.ayah) }
+
+    private func saveIfChanged() {
+        guard !discarded, NotesStore.clean(text) != NotesStore.clean(original) else { return }
+        store.save(surah: target.surah, ayah: target.ayah, text: text)
+        original = text
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -53,6 +60,8 @@ struct NoteEditor: View {
                 }
                 TextEditor(text: $text)
                     .font(AppFont.reading(17))
+                    .foregroundStyle(colors.onSurface)
+                    .arabicInput()
                     .scrollContentBackground(.hidden)
                     .focused($focused)
                     .onChange(of: text) { _, v in if v.count > Note.maxText { text = String(v.prefix(Note.maxText)) } }
@@ -77,11 +86,9 @@ struct NoteEditor: View {
             original = text
             if existing == nil { focused = true }
         }
-        .onDisappear {
-            if !discarded, NotesStore.clean(text) != NotesStore.clean(original) {
-                store.save(surah: target.surah, ayah: target.ayah, text: text)
-            }
-        }
+        .onDisappear(perform: saveIfChanged)
+        // iOS may end the app while it is in the background; keep what was typed.
+        .onChange(of: scenePhase) { _, phase in if phase != .active { saveIfChanged() } }
         .alert("حذف الملاحظة؟", isPresented: $confirmDelete) {
             Button("حذف", role: .destructive) {
                 store.delete(surah: target.surah, ayah: target.ayah)
@@ -118,6 +125,8 @@ struct NotesScreen: View {
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundStyle(colors.onSurfaceVariant)
                         TextField("ابحث في ملاحظاتك", text: $query)
+                            .foregroundStyle(colors.onSurface)
+                            .arabicInput()
                     }
                     .padding(.horizontal, 14).frame(height: 44)
                     .background(colors.surfaceVariant, in: RoundedRectangle(cornerRadius: 14))

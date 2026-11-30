@@ -114,6 +114,9 @@ struct TafsirLibraryScreen: View {
             Text(error == .space ? "لا توجد مساحة كافية على الجهاز." : error == .corrupt ? "وصل الملف تالفاً، فلم يُحفظ." : "تعذر التنزيل. تحقق من الاتصال ثم أعد المحاولة.")
                 .font(AppFont.bodySmall).foregroundStyle(colors.error)
             if let cat { TonalButton(title: "إعادة المحاولة", symbol: "arrow.clockwise") { start(cat) } }
+            if inst != nil {
+                TonalButton(title: "حذف", symbol: "trash", tint: colors.error) { confirmDelete = id }
+            }
         case nil:
             if let inst {
                 let newer = cat.map { $0.version > inst.version && !$0.needsNewerApp } ?? false

@@ -44,7 +44,8 @@ final class RecitationController {
     @ObservationIgnored private var periodic: Any?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var startTask: Task<Void, Never>?
-    @ObservationIgnored private var promptContinuation: CheckedContinuation<Bool, Never>?
+    @ObservationIgnored private var playingBeforeInterruption = false
+    @ObservationIgnored private var promptContinuation: CheckedContinuation<MobileDataPolicy?, Never>?
     @ObservationIgnored var surahAyahCount: (Int) -> Int = { _ in 0 }
     @ObservationIgnored var neighbour: (AyahRef, Int) -> AyahRef? = { _, _ in nil }
     @ObservationIgnored var surahName: (Int) -> String = { String($0) }
@@ -75,7 +76,14 @@ final class RecitationController {
             let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
             let resume = ((note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0) & AVAudioSession.InterruptionOptions.shouldResume.rawValue != 0
             MainActor.assumeIsolated {
-                if type == .began { self?.pause() } else if type == .ended, resume { self?.resume() }
+                guard let self else { return }
+                if type == .began {
+                    self.playingBeforeInterruption = self.isPlaying
+                    self.pause()
+                } else if type == .ended, resume, self.playingBeforeInterruption {
+                    self.playingBeforeInterruption = false
+                    self.resume()
+                }
             }
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
@@ -129,9 +137,12 @@ final class RecitationController {
     func playFrom(_ ref: AyahRef) {
         begin(ref) { reciter in
             let t = try await self.timing(reciter.id, ref.surah)
+            try Task.checkCancellation()
             self.mode = .continuous
             try await self.load(reciter, surah: ref.surah)
+            try Task.checkCancellation()
             await self.seek(ms: t.startOf(ref.ayah) ?? 0)
+            try Task.checkCancellation()
             self.removeBoundary()
             self.play()
         }
@@ -156,10 +167,12 @@ final class RecitationController {
         }
         begin(AyahRef(surah: plan.surah, ayah: plan.fromAyah)) { reciter in
             let t = try await self.timing(reciter.id, plan.surah)
+            try Task.checkCancellation()
             let clips = RepeatPlanner.clips(plan, timing: t, reciterId: reciter.id)
             guard !clips.isEmpty else { throw PlayError.playback }
             self.mode = .plan(plan, clips, 0)
             try await self.load(reciter, surah: plan.surah)
+            try Task.checkCancellation()
             await self.startClip(0)
         }
     }
@@ -176,12 +189,15 @@ final class RecitationController {
         startTask?.cancel()
         startTask = Task {
             await loadReciters()
+            if Task.isCancelled { return }
             guard let reciter else { buffering = false; error = Self.listError; return }
-            guard await mayStream(reciter, ref.surah) else { return }
+            guard await mayStream(reciter, ref.surah), !Task.isCancelled else { return }
             do {
                 try activateSession()
                 try await body(reciter)
             } catch is CancellationError {
+            } catch where Task.isCancelled || (error as? URLError)?.code == .cancelled {
+                // A newer start replaced this one; its own outcome stands.
             } catch PlayError.wifi {
                 fail(Self.wifiOnlyError)
             } catch PlayError.playback {
@@ -208,13 +224,16 @@ final class RecitationController {
         case .allow: return true
         case .wifi: fail(Self.wifiOnlyError); return false
         case .ask:
-            promptContinuation?.resume(returning: false)
-            let ok = await withCheckedContinuation { cont in
+            promptContinuation?.resume(returning: nil)
+            let choice = await withCheckedContinuation { cont in
                 promptContinuation = cont
                 mobileDataPrompt = true
             }
-            if !ok { close() }
-            return ok && MobileDataPolicy.current == .allow
+            switch choice {
+            case .allow?: return true
+            case .wifi?: fail(Self.wifiOnlyError); return false // stays visible (spec 03 §A4)
+            default: close(); return false
+            }
         }
     }
 
@@ -222,8 +241,7 @@ final class RecitationController {
     func answerPrompt(_ choice: MobileDataPolicy?) {
         mobileDataPrompt = false
         if let choice { MobileDataPolicy.current = choice }
-        if choice == .wifi { fail(Self.wifiOnlyError) }
-        promptContinuation?.resume(returning: choice == .allow)
+        promptContinuation?.resume(returning: choice)
         promptContinuation = nil
         RecitationDownloads.shared.policyChanged()
     }
@@ -312,6 +330,7 @@ final class RecitationController {
         let next = surah + 1
         current = AyahRef(surah: next, ayah: 1)
         Task {
+            guard await mayStream(reciter, next) else { return }
             do {
                 _ = try await timing(reciter.id, next)
                 try await load(reciter, surah: next)

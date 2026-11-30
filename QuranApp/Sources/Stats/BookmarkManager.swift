@@ -20,6 +20,7 @@ struct BookmarkManager: View {
                                 .foregroundStyle(Brand.bookmarkSlots[slot.index])
                             TextField("العلامة \(BookmarkSlot.colorNames[slot.index])", text: binding(slot.index))
                                 .font(AppFont.ui(15, .semibold))
+                                .arabicInput()
                         }
                         Text(place(slot)).font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)
                         if slot.index == 0 {
@@ -75,7 +76,6 @@ struct BookmarkManager: View {
 struct ClearHistoryPanel: View {
     let model: ReaderModel
     @State private var confirming = false
-    @State private var typed = ""
     @Environment(\.appColors) private var colors
 
     var body: some View {
@@ -87,22 +87,23 @@ struct ClearHistoryPanel: View {
             }
             Text("سجل الجلسات محفوظ دائماً. المسح نهائي ويتطلب تأكيداً بكتابة كلمة «مسح». سجل الختمات لا يتأثر.")
                 .font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)
-            TonalButton(title: "مسح سجل القراءة", tint: colors.error) { typed = ""; confirming = true }
+            TonalButton(title: "مسح سجل القراءة", tint: colors.error) { confirming = true }
         }
         .padding(18)
         .background(colors.errorContainer.opacity(0.28), in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(colors.error.opacity(0.16)))
-        .alert("مسح سجل القراءة", isPresented: $confirming) {
-            TextField("مسح", text: $typed)
-            Button("مسح نهائي", role: .destructive) {
-                if typed.trimmingCharacters(in: .whitespaces) == "مسح" {
-                    model.clearAllStats()
-                    model.showToast("مُسح سجل القراءة")
-                }
+        .sheet(isPresented: $confirming) {
+            TypedConfirmSheet(
+                title: "مسح سجل القراءة",
+                message: "سيُحذف سجل الجلسات وتقدّم الختمة الحالية نهائياً. لا يمكن التراجع. سجل الختمات المحفوظة لن يتأثر.\n\nللتأكيد، اكتب كلمة «مسح» في الحقل:",
+                placeholder: "مسح", actionTitle: "مسح نهائي",
+                accepts: { $0.trimmingCharacters(in: .whitespaces) == "مسح" }
+            ) { _ in
+                model.clearAllStats()
+                model.showToast("مُسح سجل القراءة")
             }
-            Button("إلغاء", role: .cancel) {}
-        } message: {
-            Text("سيُحذف سجل الجلسات وتقدّم الختمة الحالية نهائياً. لا يمكن التراجع. سجل الختمات المحفوظة لن يتأثر.\n\nللتأكيد، اكتب كلمة «مسح» في الحقل:")
+            .environment(\.appColors, colors)
+            .environment(\.layoutDirection, .rightToLeft)
         }
     }
 }

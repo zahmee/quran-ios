@@ -183,8 +183,16 @@ final class AyahSearchIndex: Sendable {
         let raw = ArabicText.ktTrim(query)
         guard !raw.isEmpty, limit > 0 else { return ([], []) }
 
-        let ns = raw as NSString
-        if let m = Self.verseKeyRegex.firstMatch(in: raw, range: NSRange(location: 0, length: ns.length)) {
+        // The Arabic keyboard types «٢:٢٥٥»; read it as 2:255.
+        let western = String(raw.unicodeScalars.map { s -> Character in
+            switch s.value {
+            case 0x0660...0x0669: Character(Unicode.Scalar(0x30 + s.value - 0x0660)!)
+            case 0x06F0...0x06F9: Character(Unicode.Scalar(0x30 + s.value - 0x06F0)!)
+            default: Character(s)
+            }
+        })
+        let ns = western as NSString
+        if let m = Self.verseKeyRegex.firstMatch(in: western, range: NSRange(location: 0, length: ns.length)) {
             let key = "\(ns.substring(with: m.range(at: 1))):\(ns.substring(with: m.range(at: 2)))"
             if let i = byKey[key] { return ([], [SearchHit(marker: entries[i].marker, tier: .verse, highlights: [])]) }
         }

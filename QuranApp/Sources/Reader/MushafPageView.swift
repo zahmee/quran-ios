@@ -14,6 +14,9 @@ struct MushafPageView: View {
     var recitingKey: String?
     var stars: [HizbMarker] = []
     var starToken = 0
+    /// False with vertical paging: a vertical scroll inside the vertical pager would swallow the
+    /// drags that should turn the page, so the page is fitted instead (mode 2).
+    var scrollsInside = true
     let onLongPress: (AyahMarker, CGRect) -> Void
 
     @Environment(\.palette) private var palette
@@ -30,7 +33,7 @@ struct MushafPageView: View {
             let cw = imgW * fitScale, ch = imgH * fitScale
 
             Group {
-                if fillScreen && !widthConstrained {
+                if fillScreen && !widthConstrained && scrollsInside {
                     // Mode 3: fill the width and scroll vertically (landscape / iPad).
                     let scale = W / imgW
                     ScrollView(.vertical) {
@@ -39,11 +42,11 @@ struct MushafPageView: View {
                             .gesture(LongPressLocator { point in
                                 hit(ix: point.x / scale, iy: point.y / scale) { rect in
                                     // The point is in content coordinates; the card wants on-screen ones.
-                                    rect.applying(CGAffineTransform(scaleX: scale, y: scale)).offsetBy(dx: 0, dy: -scrollY)
+                                    rect.applying(CGAffineTransform(scaleX: scale, y: scale)).offsetBy(dx: 0, dy: -placement.scrollY)
                                 }
                             })
                     }
-                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in scrollY = y }
+                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in placement.scrollY = y }
                     .scrollIndicators(.hidden)
                     .overlay(alignment: .bottom) { MoreBelowFade() }
                 } else {
@@ -67,7 +70,7 @@ struct MushafPageView: View {
             .environment(\.layoutDirection, .leftToRight)
             .coordinateSpace(.named("page"))
             .background(GeometryReader { inner in Color.clear.preference(key: PageFrameKey.self, value: inner.frame(in: .global)) })
-            .onPreferenceChange(PageFrameKey.self) { pageFrame = $0 }
+            .onPreferenceChange(PageFrameKey.self) { placement.frame = $0 }
         }
         .task(id: "\(page)-\(palette.id)") {
             image = PageImages.shared.cached(page: page, palette: palette)
@@ -75,8 +78,13 @@ struct MushafPageView: View {
         }
     }
 
-    @State private var pageFrame: CGRect = .zero
-    @State private var scrollY: CGFloat = 0
+    /// Where the page sits and how far it is scrolled, read only when a long press lands. A plain
+    /// reference, so the many writes during a swipe do not redraw the page.
+    private final class Placement {
+        var frame: CGRect = .zero
+        var scrollY: CGFloat = 0
+    }
+    @State private var placement = Placement()
 
     @ViewBuilder
     private func content(scale s: CGFloat) -> some View {
@@ -128,7 +136,7 @@ struct MushafPageView: View {
     private func hit(ix: CGFloat, iy: CGFloat, toLocal: (CGRect) -> CGRect) {
         guard let m = AyahHitTest.pick(markers, ix, iy) else { return }
         let local = toLocal(m.bounds)
-        onLongPress(m, local.offsetBy(dx: pageFrame.minX, dy: pageFrame.minY))
+        onLongPress(m, local.offsetBy(dx: placement.frame.minX, dy: placement.frame.minY))
     }
 
 }

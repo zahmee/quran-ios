@@ -20,6 +20,9 @@ struct BackupScreen: View {
     @State private var importing = false
     @State private var busy: String?
     @State private var message: (text: String, error: Bool)?
+    /// Cloud results show in the cloud panel, next to the button that caused them.
+    @State private var cloudMessage: (text: String, error: Bool)?
+    @State private var pendingFromCloud = false
     @State private var pending: BackupSnapshot?
     @State private var takeDisplay = true
     @State private var tab = 0
@@ -70,14 +73,16 @@ struct BackupScreen: View {
                                 .foregroundStyle(message.error ? colors.error : colors.primary).padding(.top, 6)
                         }
                     }
-                    CloudBackupSection(model: model, onRestore: { snap, _ in pending = snap }, message: $message)
+                    CloudBackupSection(model: model, onRestore: { snap, _ in pendingFromCloud = true; pending = snap }, message: $cloudMessage)
                     }
                 }
                 .padding(16)
             }
         }
+        .onChange(of: exporting) { _, open in if !open { busy = nil } }
         .fileExporter(isPresented: $exporting, document: exportDoc, contentType: .gzip, defaultFilename: fileName) { result in
             busy = nil
+            if case .failure(let e) = result, (e as? CocoaError)?.code == .userCancelled { return }
             switch result {
             case .success(let url):
                 lastBackupAt = Double(ReaderModel.nowMs)
@@ -94,7 +99,7 @@ struct BackupScreen: View {
         .alert("استعادة هذه النسخة؟", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
             Button("استعادة مع إعدادات العرض") { restore(display: true) }
             Button("استعادة دون إعدادات العرض") { restore(display: false) }
-            Button("إلغاء", role: .cancel) {}
+            Button("إلغاء", role: .cancel) { pendingFromCloud = false }
         } message: {
             if let p = pending {
                 Text("نسخة \(Arabic.digits(Self.shown.string(from: Date(timeIntervalSince1970: Double(p.createdAt) / 1000)))) (\(p.deviceName)).\n\nتُضاف جلسات القراءة والختمات إلى ما على هذا الجهاز دون حذف شيء، وتنتقل إلى موضع القراءة والعلامات المحفوظة في النسخة.\n\nإعدادات العرض: الألوان وأزرار الشريط وطريقة عرض الصفحة.")
@@ -133,6 +138,7 @@ struct BackupScreen: View {
             return
         }
         do {
+            pendingFromCloud = false
             pending = try model.readBackup(data)
         } catch {
             message = ((error as? BackupError)?.message ?? BackupError.unreadable.message, true)
@@ -143,6 +149,8 @@ struct BackupScreen: View {
         guard let p = pending else { return }
         pending = nil
         model.restore(p, takeDisplaySettings: display)
-        message = ("اكتملت الاستعادة من نسخة \(Arabic.digits(Self.shown.string(from: Date(timeIntervalSince1970: Double(p.createdAt) / 1000)))) (\(p.deviceName)).", false)
+        let done: (String, Bool) = ("اكتملت الاستعادة من نسخة \(Arabic.digits(Self.shown.string(from: Date(timeIntervalSince1970: Double(p.createdAt) / 1000)))) (\(p.deviceName)).", false)
+        if pendingFromCloud { cloudMessage = done } else { message = done }
+        pendingFromCloud = false
     }
 }

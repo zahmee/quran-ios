@@ -188,6 +188,23 @@ private struct InterfaceTab: View {
             ToggleRow(symbol: "lightbulb", title: "إبقاء الشاشة مضاءة",
                       body_: "منع إطفاء الشاشة وقفلها أثناء القراءة. إطفاؤه يوفّر البطارية.", isOn: $store.keepScreenOn)
         }
+        SettingsPanel(symbol: "note.text", title: "علامة الملاحظات", body_: "نقطة صغيرة بجانب رقم كل آية كتبتَ عليها ملاحظة.") {
+            ToggleRow(symbol: "note.text", title: "إظهار علامة الملاحظات على الآيات",
+                      body_: "تُمزج العلامة بالصفحة فلا تحجب الحروف ولا التشكيل تحتها.", isOn: $store.showNoteMarks)
+            if store.showNoteMarks {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("قوة العلامة").font(AppFont.ui(12, .semibold)).foregroundStyle(colors.onSurfaceVariant)
+                        Spacer()
+                        Text(Arabic.percent(store.noteMarkOpacity)).font(AppFont.labelLarge).foregroundStyle(colors.primary)
+                    }
+                    Slider(value: Binding(get: { Double(store.noteMarkOpacity) }, set: { store.noteMarkOpacity = Int($0.rounded()) }),
+                           in: 10...100, step: 5)
+                        .tint(colors.primary)
+                }
+                .padding(.top, 4)
+            }
+        }
         SettingsPanel(symbol: "iphone", title: "حواف الشاشة", body_: "للجوالات ذات الزوايا الدائرية أو الحواف المنحنية.") {
             Text("تُبعد النقاط الثلاث وزر الإعدادات وأطراف الصفحة عن الزاوية المنحنية قليلاً، فلا يقتطعها انحناء الشاشة.")
                 .font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)

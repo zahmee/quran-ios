@@ -401,7 +401,9 @@ final class CloudService {
     // MARK: Daily auto backup (spec 04 §10.6)
 
     static func registerBackgroundTask() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: taskId, using: nil) { task in
+        // On the main queue: the handler is main-actor code, and the system would otherwise call it
+        // from a background queue (a Swift 6 isolation crash on the first daily backup).
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: taskId, using: .main) { task in
             nonisolated(unsafe) let task = task
             Task { @MainActor in
                 let ok = await CloudService.shared?.runAutoBackup() ?? true
@@ -455,13 +457,7 @@ final class CloudService {
 
     func onBackground() {
         guard signedIn else { return }
-        let app = UIApplication.shared
-        var id = UIBackgroundTaskIdentifier.invalid
-        id = app.beginBackgroundTask { app.endBackgroundTask(id) }
-        Task {
-            await pushNow()
-            app.endBackgroundTask(id)
-        }
+        BackgroundTime.run { await self.pushNow() }
     }
 
     func onNetworkChange(online: Bool) {

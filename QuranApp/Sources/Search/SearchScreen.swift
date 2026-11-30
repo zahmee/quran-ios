@@ -102,6 +102,8 @@ struct SearchScreen: View {
             Image(systemName: "magnifyingglass").foregroundStyle(colors.onSurfaceVariant)
             TextField("ابحث عن آية أو سورة", text: $session.query)
                 .font(AppFont.bodyLarge)
+                .foregroundStyle(colors.onSurface)
+                .arabicInput()
                 .focused($focused)
                 .submitLabel(.search)
                 .onSubmit { focused = false }

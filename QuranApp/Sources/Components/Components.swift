@@ -202,3 +202,71 @@ extension OverlayScreen where Actions == EmptyView {
         self.init(title: title, subtitle: subtitle, onBack: onBack, actions: { EmptyView() }, content: content)
     }
 }
+
+/// Text fields under the app-wide right-to-left override draw typed text outside the box on
+/// iOS 26+ (the field and SwiftUI disagree on which edge is "leading"), so a typed page number or
+/// search looked like nothing was entered. Run the field itself left-to-right and right-align its
+/// text explicitly: the two then agree, and Arabic still reads right to left inside it.
+extension View {
+    func arabicInput(alignment: TextAlignment = .trailing) -> some View {
+        multilineTextAlignment(alignment)
+            .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// A destructive step confirmed by typing (a word or a password), as a sheet rather than a system
+/// alert: alert text fields are unreliable under the app's right-to-left layout.
+struct TypedConfirmSheet: View {
+    let title: String
+    let message: String
+    let placeholder: String
+    var secure = false
+    let actionTitle: String
+    /// Whether what was typed allows the action.
+    let accepts: (String) -> Bool
+    let onConfirm: (String) -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.appColors) private var colors
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(AppFont.ui(18, .bold)).foregroundStyle(colors.onSurface)
+            Text(message).font(AppFont.bodyMedium).foregroundStyle(colors.onSurfaceVariant)
+                .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if secure { SecureField(placeholder, text: $text) } else { TextField(placeholder, text: $text) }
+            }
+            .font(AppFont.ui(17, .semibold))
+            .foregroundStyle(colors.onSurface)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .arabicInput()
+            .focused($focused)
+            .padding(.horizontal, 14)
+            .frame(height: 50)
+            .background(colors.surfaceVariant.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
+            HStack(spacing: 12) {
+                Button { dismiss() } label: {
+                    Text("إلغاء").font(AppFont.ui(16, .semibold)).frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                Button(role: .destructive) {
+                    let value = text
+                    dismiss()
+                    onConfirm(value)
+                } label: {
+                    Text(actionTitle).font(AppFont.ui(16, .semibold)).frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(colors.error)
+                .disabled(!accepts(text))
+            }
+        }
+        .padding(20)
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+        .onAppear { focused = true }
+    }
+}

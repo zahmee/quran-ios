@@ -7,7 +7,7 @@ extension ReadingStore {
         [
             "lastPage": lastPage, "themeId": themeId, "fillScreen": fillScreen, "fillScreenWide": fillScreenWide,
             "visitedPages": Array(visitedPages), "readPages": Array(readPages),
-            "hiddenButtons": Array(hiddenHeaderButtons), "barButtons": Array(barButtons),
+            "hiddenButtons": Array(hiddenHeaderButtons.union(["bookmark2"])), "barButtons": Array(barButtons),
             "buttonColors": buttonColors.map { "\($0)=\($1)" }.sorted(),
             "bigButtons": bigButtons, "showClock": showClock, "showSessionTimer": showSessionTimer,
             "showSurahNumber": showSurahNumber, "showSurahAyahCount": showSurahAyahCount, "showSurahProgress": showSurahProgress,
