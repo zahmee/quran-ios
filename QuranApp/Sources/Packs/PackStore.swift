@@ -89,10 +89,10 @@ final class PackStore {
     private(set) var states: [String: PackDownloadState] = [:]
     private(set) var loadingCatalog = false
     private(set) var offline = false
-    private(set) var isExpensiveNetwork = false
+    /// One path monitor for the whole app (`NetworkMonitor`).
+    var isExpensiveNetwork: Bool { NetworkMonitor.shared.isExpensive }
 
     @ObservationIgnored private var handles: [String: SQLiteDB] = [:]
-    @ObservationIgnored private let monitor = NWPathMonitor()
 
     nonisolated static let dir: URL = {
         var url = URL.applicationSupportDirectory.appending(path: "packs")
@@ -104,11 +104,6 @@ final class PackStore {
     }()
 
     private init() {
-        monitor.pathUpdateHandler = { path in
-            let expensive = path.isExpensive
-            Task { @MainActor in PackStore.shared.isExpensiveNetwork = expensive }
-        }
-        monitor.start(queue: .global(qos: .utility))
         refreshInstalled()
         loadCachedCatalog()
         reconnect()

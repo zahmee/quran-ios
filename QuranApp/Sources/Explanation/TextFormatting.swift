@@ -3,11 +3,11 @@ import SwiftUI
 /// Inline styling rules shared by the tafsir sources (spec 02 §4.4).
 enum TextFormatting {
     // swiftlint:disable force_try
-    nonisolated(unsafe) private static let saadi = try! NSRegularExpression(pattern: "\\{[^{}\\n]*\\}|⟦(\\d+)⟧")
-    nonisolated(unsafe) private static let ayaSpan = try! NSRegularExpression(
+    private static let saadi = try! NSRegularExpression(pattern: "\\{[^{}\\n]*\\}|⟦(\\d+)⟧")
+    private static let ayaSpan = try! NSRegularExpression(
         pattern: "<span\\s+class=['\"]aya['\"]>(.*?)</span>", options: [.caseInsensitive, .dotMatchesLineSeparators])
-    nonisolated(unsafe) private static let gloss = try! NSRegularExpression(pattern: "_([^_\\n]+)_")
-    nonisolated(unsafe) private static let ornate = try! NSRegularExpression(pattern: "﴿[^﴾]*﴾")
+    private static let gloss = try! NSRegularExpression(pattern: "_([^_\\n]+)_")
+    private static let ornate = try! NSRegularExpression(pattern: "﴿[^﴾]*﴾")
     // swiftlint:enable force_try
 
     /// Sa'di style: `{…}` quotes in accent SemiBold, `⟦n⟧` → small superscript «(n)».

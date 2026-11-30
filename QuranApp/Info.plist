@@ -8,6 +8,13 @@
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ar</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>UIAppFonts</key>
 	<array>
 		<string>ibm_plex_sans_arabic_regular.ttf</string>

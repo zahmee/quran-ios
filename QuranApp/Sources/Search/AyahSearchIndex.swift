@@ -177,7 +177,7 @@ final class AyahSearchIndex: Sendable {
     }
 
     // swiftlint:disable:next force_try
-    nonisolated(unsafe) private static let verseKeyRegex = try! NSRegularExpression(pattern: "^\\s*([0-9]{1,3})\\s*[:：]\\s*([0-9]{1,3})\\s*$")
+    private static let verseKeyRegex = try! NSRegularExpression(pattern: "^\\s*([0-9]{1,3})\\s*[:：]\\s*([0-9]{1,3})\\s*$")
 
     func search(_ query: String, limit: Int = .max) -> (surahs: [SurahHit], ayahs: [SearchHit]) {
         let raw = ArabicText.ktTrim(query)

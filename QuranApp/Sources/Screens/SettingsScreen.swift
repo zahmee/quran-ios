@@ -166,6 +166,7 @@ enum SettingChoices {
     ]
 }
 
+@MainActor
 private func colorRow(_ label: String, _ binding: Binding<String>, muted: Color) -> ChoiceRow<String> {
     ChoiceRow(label: label, options: SettingChoices.colors, selection: binding) { Brand.status($0, muted: muted) }
 }

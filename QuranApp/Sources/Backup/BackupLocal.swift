@@ -125,6 +125,7 @@ extension NotesStore {
     }
 }
 
+@MainActor
 enum DeviceInfo {
     static var name: String {
         var u = utsname()

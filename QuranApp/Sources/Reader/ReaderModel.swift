@@ -234,6 +234,7 @@ final class ReaderModel {
     }
 
     func completeKhatma() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
         let now = Self.nowMs
         let started = store.khatmaStartedAt
         stats.insertKhatma(completedAt: now, startedAt: started, durationDays: Int((now - started) / 86_400_000),
@@ -271,7 +272,10 @@ final class ReaderModel {
 
     // MARK: Toast
 
+    /// Every toast confirms something the reader just did, so it also gets the light tap iOS
+    /// uses for confirmations.
     func showToast(_ text: String) {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
         toast = text
         Task {
             try? await Task.sleep(for: .seconds(2))

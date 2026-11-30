@@ -1,3 +1,4 @@
+import Photos
 import CoreImage
 import UIKit
 
@@ -261,3 +262,21 @@ enum ShareRenderer {
 }
 
 import SwiftUI
+
+/// Adds an image or a video to the Photos library (add-only permission).
+enum PhotoSaver {
+    /// True when the item was saved.
+    static func save(image: UIImage? = nil, video: URL? = nil) async -> Bool {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { return false }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                if let image { PHAssetCreationRequest.creationRequestForAsset(from: image) }
+                if let video { PHAssetCreationRequest.creationRequestForAssetFromVideo(atFileURL: video) }
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+}

@@ -252,16 +252,9 @@ struct ShareMediaSection: View {
     }
 
     private func saveVideo(_ url: URL) {
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized || status == .limited else {
-                Task { @MainActor in flash("تعذّر حفظ الفيديو") }
-                return
-            }
-            PHPhotoLibrary.shared().performChanges {
-                PHAssetCreationRequest.creationRequestForAssetFromVideo(atFileURL: url)
-            } completionHandler: { ok, _ in
-                Task { @MainActor in flash(ok ? "حُفظ الفيديو في معرض الصور" : "تعذّر حفظ الفيديو") }
-            }
+        Task {
+            let ok = await PhotoSaver.save(video: url)
+            flash(ok ? "حُفظ الفيديو في معرض الصور" : "تعذّر حفظ الفيديو")
         }
     }
 

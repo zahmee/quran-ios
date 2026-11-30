@@ -14,6 +14,9 @@ struct ExplanationSheet: View {
 
     private var m: AyahMarker { model.marker }
 
+    /// The sheet's own height (the «سبب النزول» panel takes up to 40% of it).
+    @State private var sheetHeight: CGFloat = 700
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -38,6 +41,7 @@ struct ExplanationSheet: View {
             .id(m.verseKey)
             stepBar
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sheetHeight = $0 }
         .background(colors.surface.ignoresSafeArea())
         .overlay(alignment: .bottom) { if let toast { ToastView(text: toast) } }
         .sheet(isPresented: $showLibrary) {
@@ -189,7 +193,7 @@ struct ExplanationSheet: View {
                     }
                     .padding(.horizontal, 16).padding(.bottom, 10)
                 }
-                .frame(maxHeight: UIScreen.main.bounds.height * 0.4)
+                .frame(maxHeight: sheetHeight * 0.4)
             }
             colors.outlineVariant.frame(height: 0.5)
         }

@@ -46,7 +46,12 @@ struct NoteEditor: View {
                 Spacer()
                 Text(target.editorTitle).font(AppFont.ui(15, .semibold)).lineLimit(1)
                 Spacer()
-                Button("حفظ") { store.save(surah: target.surah, ayah: target.ayah, text: text); discarded = true; onClose() }
+                Button("حفظ") {
+                    store.save(surah: target.surah, ayah: target.ayah, text: text)
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    discarded = true
+                    onClose()
+                }
                     .font(AppFont.ui(15, .semibold))
             }
             if let quote = target.quote, !quote.isEmpty {

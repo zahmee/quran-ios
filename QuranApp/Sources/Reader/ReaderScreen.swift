@@ -6,6 +6,7 @@ struct ReaderScreen: View {
     @Environment(\.appColors) private var colors
     @Environment(\.palette) private var palette
     @Environment(\.scenePhase) private var scenePhase
+    @State private var backDrag: CGFloat = 0
 
     private var store: ReadingStore { model.store }
 
@@ -61,10 +62,9 @@ struct ReaderScreen: View {
                         .ignoresSafeArea()
                 }
 
-                ForEach(Array(model.overlays.enumerated()), id: \.offset) { _, overlay in
-                    overlayView(overlay)
-                        .transition(.move(edge: .bottom))
-                        .zIndex(10)
+                // Screens push in from the trailing side and swipe back from the leading edge, as on iOS.
+                ForEach(Array(model.overlays.enumerated()), id: \.offset) { index, overlay in
+                    overlayLayer(overlay, top: index == model.overlays.count - 1)
                 }
 
                 if model.recitation.active {
@@ -312,11 +312,24 @@ struct ReaderScreen: View {
         case .fill: store.toggleFill(wide: wide)
         case .hide: model.headerVisible.toggle()
         case .theme, .bookmark: break // menus
-        default: model.showToast("هذه الميزة قيد النقل إلى نسخة iOS")
         }
     }
 
     // MARK: Overlays
+
+    private func overlayLayer(_ overlay: ReaderOverlay, top: Bool) -> some View {
+        overlayView(overlay)
+            .edgeSwipeBack(enabled: top) { backDrag = $0 } onEnd: { close in
+                withAnimation(.easeOut(duration: 0.25)) {
+                    if close { model.close() }
+                    backDrag = 0
+                }
+            }
+            .offset(x: top ? backDrag : 0)
+            .shadow(color: .black.opacity(top && backDrag > 0 ? 0.18 : 0), radius: 12)
+            .transition(.move(edge: .trailing))
+            .zIndex(10)
+    }
 
     @ViewBuilder
     private func overlayView(_ overlay: ReaderOverlay) -> some View {

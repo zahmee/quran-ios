@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Top bar for full-screen overlays: back arrow (points right in RTL), title, optional subtitle.
+/// Top bar for full-screen overlays: back chevron (points right in Arabic, as in iOS), title, optional subtitle.
 struct MushafTopBar<Actions: View>: View {
     let title: String
     var subtitle: String?
@@ -12,7 +12,7 @@ struct MushafTopBar<Actions: View>: View {
     var body: some View {
         HStack(spacing: 4) {
             Button(action: onBack) {
-                Image(systemName: "chevron.forward")
+                Image(systemName: "chevron.backward")
                     .font(.system(size: 18, weight: .semibold))
                     .frame(width: 48, height: 48)
             }
@@ -268,5 +268,49 @@ struct TypedConfirmSheet: View {
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
         .onAppear { focused = true }
+    }
+}
+
+/// The iOS swipe-back: a drag that starts on the leading screen edge (the right edge in Arabic)
+/// pulls the top screen away and closes it past a third of the width or on a quick flick.
+/// A thin strip below the top bar, so it never takes taps meant for the back button.
+struct EdgeSwipeBack: ViewModifier {
+    var enabled = true
+    /// How far the screen has been dragged toward its trailing side (≥ 0).
+    let onChange: (CGFloat) -> Void
+    /// Whether to close.
+    let onEnd: (Bool) -> Void
+    @Environment(\.layoutDirection) private var direction
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .leading) {
+            if enabled {
+                GeometryReader { geo in
+                    Color.clear
+                        .frame(width: 22)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                                .onChanged { onChange(distance($0)) }
+                                .onEnded { v in
+                                    let flick = (direction == .rightToLeft ? -1 : 1) * v.predictedEndTranslation.width
+                                    onEnd(distance(v) > geo.size.width * 0.33 || flick > geo.size.width * 0.6)
+                                }
+                        )
+                }
+                .frame(width: 22)
+                .padding(.top, 64)
+            }
+        }
+    }
+
+    private func distance(_ v: DragGesture.Value) -> CGFloat {
+        max(0, (direction == .rightToLeft ? -1 : 1) * v.translation.width)
+    }
+}
+
+extension View {
+    func edgeSwipeBack(enabled: Bool, onChange: @escaping (CGFloat) -> Void, onEnd: @escaping (Bool) -> Void) -> some View {
+        modifier(EdgeSwipeBack(enabled: enabled, onChange: onChange, onEnd: onEnd))
     }
 }

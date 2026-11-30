@@ -238,6 +238,7 @@ enum MobileDataPolicy: String, CaseIterable, Sendable {
 final class NetworkMonitor {
     static let shared = NetworkMonitor()
     private(set) var isMetered = false
+    private(set) var isExpensive = false
     private(set) var isOnline = true
     @ObservationIgnored private let monitor = NWPathMonitor()
 
@@ -245,9 +246,11 @@ final class NetworkMonitor {
         monitor.pathUpdateHandler = { path in
             let online = path.status == .satisfied
             let metered = online && (path.isExpensive || path.isConstrained)
+            let expensive = path.isExpensive
             Task { @MainActor in
                 NetworkMonitor.shared.isOnline = online
                 NetworkMonitor.shared.isMetered = metered
+                NetworkMonitor.shared.isExpensive = expensive
             }
         }
         monitor.start(queue: .global(qos: .utility))

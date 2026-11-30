@@ -244,16 +244,9 @@ struct ShareSheet: View {
     }
 
     private func save(_ image: UIImage) {
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized || status == .limited else {
-                Task { @MainActor in flash("تعذّر حفظ الصورة") }
-                return
-            }
-            PHPhotoLibrary.shared().performChanges {
-                PHAssetCreationRequest.creationRequestForAsset(from: image)
-            } completionHandler: { ok, _ in
-                Task { @MainActor in flash(ok ? "حُفظت الصورة في معرض الصور" : "تعذّر حفظ الصورة") }
-            }
+        Task {
+            let ok = await PhotoSaver.save(image: image)
+            flash(ok ? "حُفظت الصورة في معرض الصور" : "تعذّر حفظ الصورة")
         }
     }
 
