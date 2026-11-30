@@ -22,12 +22,15 @@ struct ReaderScreen: View {
 
                 VStack(spacing: 0) {
                     if model.headerVisible {
-                        ReaderHeader(model: model, wide: wide, singleRow: singleRow, topInset: topInset) { perform($0, wide: wide) }
+                        ReaderHeader(model: model, wide: wide, singleRow: singleRow, topInset: topInset,
+                                     sideMargin: edgeMargin) { perform($0, wide: wide) }
                             .padding(.leading, edgeMargin + geo.safeAreaInsets.leading)
                             .padding(.trailing, edgeMargin + geo.safeAreaInsets.trailing)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    if !model.headerVisible { Color.clear.frame(height: Self.cutoutBottom(safeTop: topInset)) }
+                    if !model.headerVisible {
+                        Color.clear.frame(height: CameraCutout.forScreen(safeTop: topInset, model: DeviceInfo.modelIdentifier).bottom)
+                    }
                     if store.showTopSurahBar { topSurahBar }
                     pager(fill: fill)
                         .padding(.leading, edgeMargin + geo.safeAreaInsets.leading)
@@ -40,7 +43,8 @@ struct ReaderScreen: View {
 
                 if !model.headerVisible {
                     if store.showPageSideIndicator { PageSideIndicator(page: model.currentPage, store: store) }
-                    ReaderHeader(model: model, wide: wide, singleRow: singleRow, topInset: topInset, cornersOnly: true) { perform($0, wide: wide) }
+                    ReaderHeader(model: model, wide: wide, singleRow: singleRow, topInset: topInset,
+                                 sideMargin: edgeMargin, cornersOnly: true) { perform($0, wide: wide) }
                         .padding(.leading, edgeMargin + geo.safeAreaInsets.leading)
                         .padding(.trailing, edgeMargin + geo.safeAreaInsets.trailing)
                         .frame(maxHeight: .infinity, alignment: .top)
@@ -275,15 +279,6 @@ struct ReaderScreen: View {
 
     /// How far from each side a bar `lift` pt above the edge must start to stay clear of the rounded
     /// display corners (Face ID iPhones ≈ 55 pt radius): the corner curve is r − √(r² − (r − d)²) high at d.
-    /// Bottom edge of the camera cutout, which sits higher than the safe-area line.
-    /// The Dynamic Island ends 48–51pt from the top on every model; a notch ends 30–34pt.
-    /// No cutout (or landscape): the full inset.
-    static func cutoutBottom(safeTop: CGFloat) -> CGFloat {
-        if safeTop >= 55 { return min(safeTop - 10, 52) }
-        if safeTop >= 40 { return min(safeTop - 12, 34) }
-        return safeTop
-    }
-
     static func cornerClearance(lift: CGFloat) -> CGFloat {
         let r: CGFloat = 55
         let y = min(max(lift, 0), r)

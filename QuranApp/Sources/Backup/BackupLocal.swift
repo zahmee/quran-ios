@@ -128,12 +128,20 @@ extension NotesStore {
 @MainActor
 enum DeviceInfo {
     static var name: String {
-        var u = utsname()
-        uname(&u)
-        let machine = withUnsafeBytes(of: &u.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         let model = UIDevice.current.model
         return machine.isEmpty ? "جهاز iOS" : String("\(model) (\(machine))".prefix(80))
     }
+
+    /// Hardware identifier, e.g. "iPhone14,5" ("arm64" on the simulator).
+    nonisolated static let machine: String = {
+        var u = utsname()
+        uname(&u)
+        return withUnsafeBytes(of: &u.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }()
+
+    /// The model being run, also on the simulator, which reports the model it imitates.
+    nonisolated static let modelIdentifier: String =
+        ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machine
 
     static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "غير معروف" }
 }

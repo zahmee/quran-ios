@@ -6,6 +6,8 @@ struct ReaderHeader: View {
     let wide: Bool
     let singleRow: Bool
     let topInset: CGFloat
+    /// The reading edge margin the screen already applied on each side.
+    var sideMargin: CGFloat = 0
     /// Full screen: only settings and More stay, in the strip beside the camera.
     var cornersOnly = false
     let perform: (HeaderAction) -> Void
@@ -19,50 +21,80 @@ struct ReaderHeader: View {
         if cornersOnly { corners } else { bar }
     }
 
+    // MARK: Camera strip
+
+    private var cutout: CameraCutout { .forScreen(safeTop: topInset, model: DeviceInfo.modelIdentifier) }
+
+    /// Padding of the camera row: its buttons sit max(8, edge margin) from the screen's side.
+    private var rowPad: CGFloat { max(0, 8 - sideMargin) }
+
+    /// Room on each side of the camera for the camera row's buttons, inside `rowPad`. Notch phones are
+    /// much tighter than Dynamic Island ones (iPhone 13: 97 pt, iPhone 17 Pro Max: 145 pt).
+    private func ear(_ width: CGFloat) -> CGFloat {
+        cutout.ear(screenWidth: width + 2 * sideMargin, gap: 4) - sideMargin - rowPad
+    }
+
     /// Full screen: settings on the right, restore + More on the left, and the page number beside the
     /// camera on the side its leaf is on (odd = right leaf, even = left leaf).
     private var corners: some View {
-        let rightLeaf = model.currentPage % 2 == 1
-        let island: CGFloat = topInset > 40 ? 104 : 24
-        return ZStack {
-            // Symmetric about the camera, so the number hugs it whichever side it is on (RTL: first = right).
+        GeometryReader { geo in
+            let rightLeaf = model.currentPage % 2 == 1
+            let pageW: CGFloat = store.showButtonPage ? 32 : 0
+            let room = cutout.width > 0 ? ear(geo.size.width) : (geo.size.width - 2 * rowPad - 24) / 2
+            // The More side holds More, restore and (on even pages) the page number. Frames narrow to
+            // 32 pt before restore is dropped; More offers it too («إظهار رأس الصفحة»).
+            let pair = (room - pageW) / 2
+            let showRestore = pair >= min(btn, 32)
+            let slot = showRestore ? min(btn, pair) : min(btn, room - pageW)
             HStack(spacing: 0) {
-                ZStack { if rightLeaf { cornerPage } }.frame(maxWidth: .infinity, alignment: .trailing)
-                Color.clear.frame(width: island, height: 1)
-                ZStack { if !rightLeaf { cornerPage } }.frame(maxWidth: .infinity, alignment: .leading)
+                // RTL: the first group is the right one; each page number sits on the camera side.
+                HStack(spacing: 0) {
+                    settingsButton(width: min(btn, room - pageW))
+                    Spacer(minLength: 0)
+                    if rightLeaf { cornerPage(width: pageW) }
+                }
+                .frame(width: max(room, 0))
+                Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    if !rightLeaf { cornerPage(width: pageW) }
+                    Spacer(minLength: 0)
+                    if showRestore { restoreButton(width: slot) }
+                    moreMenu(bar: [], width: slot)
+                }
+                .frame(width: max(room, 0))
             }
-            HStack(spacing: 0) {
-            settingsButton
-            Spacer(minLength: 0)
-            Button { model.headerVisible = true } label: {
-                Image(systemName: "chevron.down").font(.system(size: icon - 2, weight: .semibold))
-                    .foregroundStyle(colors.primary)
-                    .frame(width: btn, height: btn)
-            }
-            .accessibilityLabel("إلغاء توسيع مساحة القراءة")
-            moreMenu(bar: [])
-            }
+            .padding(.horizontal, rowPad)
+            .frame(maxHeight: .infinity, alignment: .bottom)
         }
-        .frame(height: max(topInset - 6, btn), alignment: .bottom)
-        .padding(.horizontal, 8)
+        .frame(height: max(topInset - 6, btn))
         .padding(.top, topInset > 0 ? 0 : 4)
     }
 
     @ViewBuilder
-    private var cornerPage: some View {
+    private func cornerPage(width: CGFloat) -> some View {
         if store.showButtonPage {
             let a = min(max(Double(store.showHeaderButtonOpacity) / 100, 0.25), 1)
             Button { model.showGoTo = true } label: {
                 Text(Arabic.digits(model.currentPage))
                     .font(AppFont.ui(14, .bold))
                     .foregroundStyle(Brand.status(store.buttonPageColor, muted: colors.onSurfaceVariant).opacity(a))
-                    .padding(.horizontal, 8)
-                    .frame(height: btn)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: width, height: btn)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("صفحة \(Arabic.digits(model.currentPage))")
         }
+    }
+
+    private func restoreButton(width: CGFloat) -> some View {
+        Button { model.headerVisible = true } label: {
+            Image(systemName: "chevron.down").font(.system(size: icon - 2, weight: .semibold))
+                .foregroundStyle(colors.primary)
+                .frame(width: width, height: btn)
+        }
+        .accessibilityLabel("إلغاء توسيع مساحة القراءة")
     }
 
     private var bar: some View {
@@ -81,27 +113,25 @@ struct ReaderHeader: View {
     // MARK: Layouts
 
     private func twoRowLayout(width: CGFloat) -> some View {
-        let startWidth = btn + (store.showClock ? 64 : 0)
-        // On notched / Dynamic Island iPhones the end group must stay in the left "ear".
-        let island: CGFloat = topInset > 40 ? 124 : 0
-        let endRoom = island > 0 ? (width - island) / 2 : width - startWidth - 6
-        // The camera ear on the More side is tight: the timer moves beside settings when the clock
-        // leaves room there, so the bar keeps its buttons (expand-reading among them).
+        // With a camera cutout each group keeps to its own side of it; without one they share the row.
+        let room = cutout.width > 0 ? ear(width) : width - 2 * rowPad
+        // The More side is the tight one: the timer moves beside settings when the clock leaves room
+        // there, so the bar keeps its buttons (expand-reading among them).
         let timerAtStart = timerShown && !store.showClock
-        let room = endRoom - (timerShown && !timerAtStart ? 44 : 0) - btn
-        let bar = fitBar(slots: Int((room + 0.01) / btn))
+        let timerAtEnd = timerShown && !timerAtStart
+        let endRoom = cutout.width > 0 ? room : room - btn - (store.showClock ? 64 : 0) - 6
+        let fit = fitEnd(room: endRoom - (timerAtEnd ? 56 : 0))
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
-                settingsButton
-                if store.showClock { ClockText(color: store.clockColor) }
-                if timerAtStart { SessionTimerText(model: model) }
+                startGroup(timer: timerAtStart)
+                    .frame(maxWidth: max(room, btn), alignment: .leading)
                 Spacer(minLength: 0)
-                if timerShown && !timerAtStart { SessionTimerText(model: model) }
-                ForEach(bar) { barButton($0) }
-                moreMenu(bar: bar)
+                if timerAtEnd { SessionTimerText(model: model) }
+                ForEach(fit.bar) { barButton($0, width: fit.slot) }
+                moreMenu(bar: fit.bar, width: fit.slot)
             }
             .frame(height: max(topInset - 6, btn), alignment: .bottom)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, rowPad)
             HStack(spacing: 0) {
                 surahChip.frame(maxWidth: .infinity, alignment: .leading)
                 pageChip
@@ -119,7 +149,7 @@ struct ReaderHeader: View {
         let bar = fitBar(slots: Int((room + 0.01) / (btn + 4)))
         return HStack(spacing: 4) {
             HStack(spacing: 4) {
-                settingsButton
+                settingsButton()
                 if store.showClock { ClockText(color: store.clockColor) }
                 surahChip.frame(maxWidth: 160, alignment: .leading)
             }
@@ -128,8 +158,8 @@ struct ReaderHeader: View {
             HStack(spacing: 4) {
                 juzChip
                 if timerShown { SessionTimerText(model: model) }
-                ForEach(bar) { barButton($0) }
-                moreMenu(bar: bar)
+                ForEach(bar) { barButton($0, width: btn) }
+                moreMenu(bar: bar, width: btn)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -138,6 +168,26 @@ struct ReaderHeader: View {
     }
 
     private var timerShown: Bool { store.showSessionTimer && model.sessionStarted }
+
+    /// Settings, then the clock or the timer while they fit beside the camera.
+    private func startGroup(timer: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                settingsButton()
+                if store.showClock { ClockText(color: store.clockColor) }
+                if timer { SessionTimerText(model: model) }
+            }
+            settingsButton()
+        }
+    }
+
+    /// Bar buttons that fit `room` beside More. Frames narrow (never the icons) down to 32 pt before
+    /// any button moves into More; which ones stay goes by priority (spec 01 §6.7).
+    private func fitEnd(room: CGFloat) -> (bar: [HeaderAction], slot: CGFloat) {
+        let requested = HeaderAction.allCases.filter { store.isVisible($0) && store.inBar($0) }
+        let slot = max(min(btn, room / CGFloat(requested.count + 1)), min(btn, 32))
+        return (fitBar(slots: Int((room + 0.01) / slot) - 1), slot)
+    }
 
     /// Bar actions that fit; the rest fall into More (spec 01 §6.7).
     private func fitBar(slots: Int) -> [HeaderAction] {
@@ -152,11 +202,11 @@ struct ReaderHeader: View {
 
     // MARK: Buttons
 
-    private var settingsButton: some View {
+    private func settingsButton(width: CGFloat? = nil) -> some View {
         Button { model.open(.settings) } label: {
             Image(systemName: "gearshape.fill").font(.system(size: icon))
                 .foregroundStyle(colors.quiet)
-                .frame(width: btn, height: btn)
+                .frame(width: width ?? btn, height: btn)
         }
         .accessibilityLabel("إعدادات")
     }
@@ -172,11 +222,11 @@ struct ReaderHeader: View {
     private var hasBookmark: Bool { store.visibleBookmarks.contains { $0.verseKey != nil } }
 
     @ViewBuilder
-    private func barButton(_ action: HeaderAction) -> some View {
+    private func barButton(_ action: HeaderAction, width: CGFloat) -> some View {
         let tint = Brand.status(store.color(for: action), muted: defaultTint(action))
         let label = Image(systemName: action.symbol(fillOn: store.fill(wide: wide)))
             .font(.system(size: icon))
-            .frame(width: btn, height: btn)
+            .frame(width: width, height: btn)
         switch action {
         case .theme:
             Menu { paletteMenu } label: { label.foregroundStyle(tint) }
@@ -191,7 +241,7 @@ struct ReaderHeader: View {
         }
     }
 
-    private func moreMenu(bar: [HeaderAction]) -> some View {
+    private func moreMenu(bar: [HeaderAction], width: CGFloat) -> some View {
         Menu {
             let rest = HeaderAction.allCases.filter { store.isVisible($0) && !bar.contains($0) }
             ForEach(rest) { action in
@@ -216,7 +266,7 @@ struct ReaderHeader: View {
             Image(systemName: "ellipsis").rotationEffect(.degrees(90))
                 .font(.system(size: icon, weight: .semibold))
                 .foregroundStyle(colors.quiet)
-                .frame(width: btn, height: btn)
+                .frame(width: width, height: btn)
         }
         .accessibilityLabel("المزيد")
     }
