@@ -236,7 +236,9 @@ struct ReaderScreen: View {
                 DispatchQueue.main.async { model.pagerPosition = p }
             }
         }
-        .background(colors.background)
+        // Not into the safe area: in full screen the pager starts inside the top inset, and a
+        // background spreading up from there would cover the surah bar above it.
+        .background(colors.background, ignoresSafeAreaEdges: [])
     }
 
     // MARK: Progress bars (spec 01 §8) — both fill from the right
