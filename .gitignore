@@ -1,0 +1,39 @@
+# macOS
+.DS_Store
+
+# Xcode project is generated from project.yml — run `xcodegen` after cloning
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+
+# Build output
+build/
+DerivedData/
+.build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.swiftpm/
+Package.resolved
+
+# Firebase config (keep out of a public repo)
+GoogleService-Info.plist
+
+# Signing
+*.mobileprovision
+*.p12
+*.cer
+
+# Fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+
+# Claude Code local settings
+.claude/settings.local.json

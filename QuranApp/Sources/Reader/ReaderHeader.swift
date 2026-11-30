@@ -1,0 +1,392 @@
+import SwiftUI
+
+/// Reader header: settings, bar actions, More menu, and the surah / page / juz chips (spec 01 §6).
+struct ReaderHeader: View {
+    @Bindable var model: ReaderModel
+    let wide: Bool
+    let singleRow: Bool
+    let topInset: CGFloat
+    /// Full screen: only settings and More stay, in the strip beside the camera.
+    var cornersOnly = false
+    let perform: (HeaderAction) -> Void
+
+    @Environment(\.appColors) private var colors
+    private var store: ReadingStore { model.store }
+    private var btn: CGFloat { store.bigButtons ? 40 : 32 }
+    private var icon: CGFloat { store.bigButtons ? 22 : 18 }
+
+    var body: some View {
+        if cornersOnly { corners } else { bar }
+    }
+
+    /// Full screen: settings on the right, restore + More on the left, and the page number beside the
+    /// camera on the side its leaf is on (odd = right leaf, even = left leaf).
+    private var corners: some View {
+        let rightLeaf = model.currentPage % 2 == 1
+        let island: CGFloat = topInset > 40 ? 104 : 24
+        return ZStack {
+            // Symmetric about the camera, so the number hugs it whichever side it is on (RTL: first = right).
+            HStack(spacing: 0) {
+                ZStack { if rightLeaf { cornerPage } }.frame(maxWidth: .infinity, alignment: .trailing)
+                Color.clear.frame(width: island, height: 1)
+                ZStack { if !rightLeaf { cornerPage } }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 0) {
+            settingsButton
+            Spacer(minLength: 0)
+            Button { model.headerVisible = true } label: {
+                Image(systemName: "chevron.down").font(.system(size: icon - 2, weight: .semibold))
+                    .foregroundStyle(colors.primary)
+                    .frame(width: btn, height: btn)
+            }
+            .accessibilityLabel("إلغاء توسيع مساحة القراءة")
+            moreMenu(bar: [])
+            }
+        }
+        .frame(height: max(topInset - 6, btn), alignment: .bottom)
+        .padding(.horizontal, 8)
+        .padding(.top, topInset > 0 ? 0 : 4)
+    }
+
+    @ViewBuilder
+    private var cornerPage: some View {
+        if store.showButtonPage {
+            let a = min(max(Double(store.showHeaderButtonOpacity) / 100, 0.25), 1)
+            Button { model.showGoTo = true } label: {
+                Text(Arabic.digits(model.currentPage))
+                    .font(AppFont.ui(14, .bold))
+                    .foregroundStyle(Brand.status(store.buttonPageColor, muted: colors.onSurfaceVariant).opacity(a))
+                    .padding(.horizontal, 8)
+                    .frame(height: btn)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("صفحة \(Arabic.digits(model.currentPage))")
+        }
+    }
+
+    private var bar: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            Group {
+                if singleRow { singleRowLayout(width: width) } else { twoRowLayout(width: width) }
+            }
+        }
+        .frame(height: singleRow ? btn + 4 : max(topInset - 6, btn) + chipRowHeight)
+        .background(colors.surface.shadow(.drop(color: .black.opacity(0.08), radius: 1, y: 1)))
+    }
+
+    private var chipRowHeight: CGFloat { (store.bigButtons ? 36 : 31) + 8 }
+
+    // MARK: Layouts
+
+    private func twoRowLayout(width: CGFloat) -> some View {
+        let startWidth = btn + (store.showClock ? 64 : 0)
+        // On notched / Dynamic Island iPhones the end group must stay in the left "ear".
+        let island: CGFloat = topInset > 40 ? 124 : 0
+        let endRoom = island > 0 ? (width - island) / 2 : width - startWidth - 6
+        let room = endRoom - (timerShown ? 44 : 0) - btn
+        let bar = fitBar(slots: Int((room + 0.01) / btn))
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                settingsButton
+                if store.showClock { ClockText(color: store.clockColor) }
+                Spacer(minLength: 0)
+                if timerShown { SessionTimerText(model: model) }
+                ForEach(bar) { barButton($0) }
+                moreMenu(bar: bar)
+            }
+            .frame(height: max(topInset - 6, btn), alignment: .bottom)
+            .padding(.horizontal, 8)
+            HStack(spacing: 0) {
+                surahChip.frame(maxWidth: .infinity, alignment: .leading)
+                pageChip
+                juzChip.frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .frame(height: chipRowHeight)
+        }
+    }
+
+    private func singleRowLayout(width: CGFloat) -> some View {
+        let endRoom = width / 2 - btn - 8
+        let room = endRoom - 112 - 4 - (timerShown ? 76 : 0) - btn
+        let bar = fitBar(slots: Int((room + 0.01) / (btn + 4)))
+        return HStack(spacing: 4) {
+            HStack(spacing: 4) {
+                settingsButton
+                if store.showClock { ClockText(color: store.clockColor) }
+                surahChip.frame(maxWidth: 160, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            pageChip
+            HStack(spacing: 4) {
+                juzChip
+                if timerShown { SessionTimerText(model: model) }
+                ForEach(bar) { barButton($0) }
+                moreMenu(bar: bar)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 2)
+    }
+
+    private var timerShown: Bool { store.showSessionTimer && model.sessionStarted }
+
+    /// Bar actions that fit; the rest fall into More (spec 01 §6.7).
+    private func fitBar(slots: Int) -> [HeaderAction] {
+        let requested = HeaderAction.allCases.filter { store.isVisible($0) && store.inBar($0) }
+        guard slots > 0 else { return [] }
+        if requested.count <= slots { return requested }
+        let kept = Set(requested.enumerated()
+            .sorted { ($0.element.barPriority, $0.offset) < ($1.element.barPriority, $1.offset) }
+            .prefix(slots).map(\.element))
+        return requested.filter(kept.contains)
+    }
+
+    // MARK: Buttons
+
+    private var settingsButton: some View {
+        Button { model.open(.settings) } label: {
+            Image(systemName: "gearshape.fill").font(.system(size: icon))
+                .foregroundStyle(colors.quiet)
+                .frame(width: btn, height: btn)
+        }
+        .accessibilityLabel("إعدادات")
+    }
+
+    private func defaultTint(_ action: HeaderAction) -> Color {
+        switch action {
+        case .bookmark: hasBookmark ? Brand.bookmarkGold : colors.quiet
+        case .fill: store.fill(wide: wide) ? colors.primary : colors.quiet
+        default: colors.quiet
+        }
+    }
+
+    private var hasBookmark: Bool { store.visibleBookmarks.contains { $0.verseKey != nil } }
+
+    @ViewBuilder
+    private func barButton(_ action: HeaderAction) -> some View {
+        let tint = Brand.status(store.color(for: action), muted: defaultTint(action))
+        let label = Image(systemName: action.symbol(fillOn: store.fill(wide: wide)))
+            .font(.system(size: icon))
+            .frame(width: btn, height: btn)
+        switch action {
+        case .theme:
+            Menu { paletteMenu } label: { label.foregroundStyle(tint) }
+                .accessibilityLabel(action.title)
+        case .bookmark:
+            Menu { bookmarkMenu } label: { label.foregroundStyle(hasBookmark ? tint : colors.quiet.opacity(0.38)) }
+                .disabled(!hasBookmark)
+                .accessibilityLabel(action.title)
+        default:
+            Button { perform(action) } label: { label.foregroundStyle(tint) }
+                .accessibilityLabel(action.title)
+        }
+    }
+
+    private func moreMenu(bar: [HeaderAction]) -> some View {
+        Menu {
+            let rest = HeaderAction.allCases.filter { store.isVisible($0) && !bar.contains($0) }
+            ForEach(rest) { action in
+                switch action {
+                case .theme:
+                    Menu { paletteMenu } label: { Label(action.title, systemImage: action.symbol(fillOn: false)) }
+                case .bookmark:
+                    Menu { bookmarkMenu } label: { Label(action.title, systemImage: "bookmark") }
+                        .disabled(!hasBookmark)
+                case .hide where !model.headerVisible:
+                    Button { perform(action) } label: { Label("إظهار رأس الصفحة", systemImage: "chevron.down") }
+                default:
+                    Button { perform(action) } label: {
+                        Label(action.title, systemImage: action.symbol(fillOn: store.fill(wide: wide)))
+                    }
+                }
+            }
+            Divider()
+            Button { openGuide() } label: { Label("دليل الميزات", systemImage: "questionmark.circle") }
+            Button { model.open(.about) } label: { Label("حول التطبيق", systemImage: "info.circle") }
+        } label: {
+            Image(systemName: "ellipsis").rotationEffect(.degrees(90))
+                .font(.system(size: icon, weight: .semibold))
+                .foregroundStyle(colors.quiet)
+                .frame(width: btn, height: btn)
+        }
+        .accessibilityLabel("المزيد")
+    }
+
+    @Environment(\.openURL) private var openURL
+    private func openGuide() { openURL(URL(string: "https://zahmee.github.io/quran/features/")!) }
+
+    @ViewBuilder
+    private var paletteMenu: some View {
+        ForEach(ReadingPalette.all) { p in
+            Button {
+                store.themeId = p.id
+            } label: {
+                if p.id == store.themeId {
+                    Label(p.label, systemImage: "checkmark")
+                } else {
+                    Text(p.label)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var bookmarkMenu: some View {
+        ForEach(store.visibleBookmarks) { slot in
+            Button {
+                if let key = slot.verseKey, let m = model.data?.byKey[key] { model.jump(to: m.page) }
+            } label: {
+                Text(slot.title)
+                Text(bookmarkSubtitle(slot))
+            }
+            .disabled(slot.verseKey == nil)
+        }
+        Divider()
+        Button { model.bookmarkManagerOpen = true } label: { Label("إدارة العلامات", systemImage: "pencil") }
+    }
+
+    private func bookmarkSubtitle(_ slot: BookmarkSlot) -> String {
+        guard let key = slot.verseKey, let m = model.data?.byKey[key] else { return "غير مستخدمة" }
+        return "\(m.surahNameAr) \(Arabic.digits(m.ayahNumber)) · ص \(Arabic.digits(m.page))"
+    }
+
+    // MARK: Chips
+
+    @ViewBuilder
+    private var surahChip: some View {
+        if let text = model.surahChipText() {
+            Button { model.open(.index(tab: 0)) } label: {
+                Text(text).font(AppFont.labelMedium).foregroundStyle(colors.quiet).lineLimit(1)
+                    .padding(.horizontal, 4).padding(.vertical, 3)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Color.clear.frame(width: 1, height: 1)
+        }
+    }
+
+    private var pageChip: some View {
+        Button { model.showGoTo = true } label: {
+            MushafBadge(page: model.currentPage, big: store.bigButtons)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("صفحة \(Arabic.digits(model.currentPage))")
+    }
+
+    private var juzChip: some View {
+        let pos = JuzLayout.position(of: model.currentPage)
+        return Button { model.open(.index(tab: 1)) } label: {
+            HStack(spacing: 5) {
+                Text("الجزء \(Arabic.digits(pos.juz))"
+                     + (store.showJuzProgressPercent ? " " + Arabic.percent(pos.pageInJuz * 100 / pos.pagesInJuz) : ""))
+                    .font(AppFont.labelMedium).foregroundStyle(colors.quiet).lineLimit(1)
+                if store.showJuzProgressPages {
+                    JuzRing(pageInJuz: pos.pageInJuz, pagesInJuz: pos.pagesInJuz, size: store.bigButtons ? 24 : 21)
+                }
+            }
+            .padding(.horizontal, 4).padding(.vertical, 3)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Tiny open mushaf with the current page on its leaf: odd = right leaf, even = left leaf (spec 01 §6.3).
+struct MushafBadge: View {
+    let page: Int
+    let big: Bool
+    @Environment(\.appColors) private var colors
+
+    var body: some View {
+        let w: CGFloat = big ? 72 : 64, h: CGFloat = big ? 36 : 31
+        let rightLeaf = page % 2 == 1
+        ZStack {
+            Canvas { ctx, size in
+                let stroke: CGFloat = 1.35
+                let top: CGFloat = 1.5, ph = size.height - 3
+                let half = size.width / 2
+                let leaf = CGRect(x: rightLeaf ? half : 0, y: top, width: half, height: ph)
+                ctx.fill(Path(roundedRect: leaf.insetBy(dx: 1, dy: 1), cornerRadius: 4), with: .color(colors.primary.opacity(0.13)))
+                let outline = CGRect(x: stroke / 2, y: top, width: size.width - stroke, height: ph)
+                ctx.stroke(Path(roundedRect: outline, cornerRadius: 4.5), with: .color(colors.quiet.opacity(0.46)), lineWidth: stroke)
+                var spine = Path()
+                spine.move(to: CGPoint(x: half, y: top + 1))
+                spine.addLine(to: CGPoint(x: half, y: top + ph - 1))
+                ctx.stroke(spine, with: .color(colors.quiet.opacity(0.62)), lineWidth: stroke)
+                for dx in [-3.0, 3.0] {
+                    var line = Path()
+                    line.move(to: CGPoint(x: half + dx, y: top + 3))
+                    line.addLine(to: CGPoint(x: half + dx, y: top + ph - 4))
+                    ctx.stroke(line, with: .color(colors.quiet.opacity(0.22)), lineWidth: stroke / 1.6)
+                }
+            }
+            Text(Arabic.digits(page))
+                .font(AppFont.ui(big ? 14 : 12, .bold))
+                .foregroundStyle(colors.onSurface)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(width: w / 2 - 4)
+                .offset(x: rightLeaf ? w / 4 : -w / 4)
+        }
+        .frame(width: w, height: h)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// Juz progress ring: arc from 12 o'clock running right→left over the top.
+struct JuzRing: View {
+    let pageInJuz: Int
+    let pagesInJuz: Int
+    let size: CGFloat
+    @Environment(\.appColors) private var colors
+
+    var body: some View {
+        let fraction = Double(pageInJuz) / Double(max(pagesInJuz, 1))
+        ZStack {
+            Circle().stroke(colors.quiet.opacity(0.2), lineWidth: 2.2)
+            Circle()
+                .trim(from: 0, to: max(10.0 / 360, fraction))
+                .stroke(colors.primary, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .scaleEffect(x: -1, y: 1)
+            Text(Arabic.digits(pageInJuz)).font(AppFont.ui(10, .bold)).foregroundStyle(colors.primary)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct ClockText: View {
+    let color: String
+    @Environment(\.appColors) private var colors
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            Text(Arabic.clock(ctx.date))
+                .font(AppFont.ui(12, .semibold))
+                .foregroundStyle(Brand.status(color, muted: colors.quiet))
+                .padding(.horizontal, 6)
+                .lineLimit(1)
+        }
+    }
+}
+
+struct SessionTimerText: View {
+    let model: ReaderModel
+    @Environment(\.appColors) private var colors
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            Text(Arabic.duration(model.sessionSeconds(at: ctx.date)))
+                .font(AppFont.ui(12, .semibold))
+                .monospacedDigit()
+                .foregroundStyle(Brand.status(model.store.sessionTimerColor, muted: colors.quiet))
+                .padding(.horizontal, 6)
+                .lineLimit(1)
+        }
+    }
+}

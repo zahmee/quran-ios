@@ -1,0 +1,61 @@
+name: QuranApp
+options:
+  bundleIdPrefix: com.zahmee
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: ar
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  QuranApp:
+    type: application
+    platform: iOS
+    sources:
+      - QuranApp/Sources
+      - QuranApp/Resources
+      - path: QuranApp/Mushaf
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zahmee.QuranApp
+        INFOPLIST_KEY_CFBundleDisplayName: "القرآن الكريم"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: QuranApp/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+    preBuildScripts:
+      - name: SwiftLint
+        script: |
+          export PATH="/opt/homebrew/bin:$PATH"
+          if command -v swiftlint >/dev/null; then swiftlint; else echo "warning: SwiftLint not installed"; fi
+        basedOnDependencyAnalysis: false
+  QuranAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [QuranAppTests]
+    dependencies:
+      - target: QuranApp
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  QuranApp:
+    build:
+      targets:
+        QuranApp: all
+    test:
+      targets: [QuranAppTests]
+    run:
+      config: Debug

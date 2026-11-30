@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>ibm_plex_sans_arabic_regular.ttf</string>
+		<string>ibm_plex_sans_arabic_medium.ttf</string>
+		<string>ibm_plex_sans_arabic_semibold.ttf</string>
+		<string>ibm_plex_sans_arabic_bold.ttf</string>
+		<string>noto_naskh_arabic_regular.ttf</string>
+		<string>noto_naskh_arabic_bold.ttf</string>
+	</array>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>لحفظ صور الآيات والصفحات التي تشاركها في معرض الصور.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+</dict>
+</plist>
