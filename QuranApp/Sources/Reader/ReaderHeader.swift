@@ -85,14 +85,18 @@ struct ReaderHeader: View {
         // On notched / Dynamic Island iPhones the end group must stay in the left "ear".
         let island: CGFloat = topInset > 40 ? 124 : 0
         let endRoom = island > 0 ? (width - island) / 2 : width - startWidth - 6
-        let room = endRoom - (timerShown ? 44 : 0) - btn
+        // The camera ear on the More side is tight: the timer moves beside settings when the clock
+        // leaves room there, so the bar keeps its buttons (expand-reading among them).
+        let timerAtStart = timerShown && !store.showClock
+        let room = endRoom - (timerShown && !timerAtStart ? 44 : 0) - btn
         let bar = fitBar(slots: Int((room + 0.01) / btn))
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 settingsButton
                 if store.showClock { ClockText(color: store.clockColor) }
+                if timerAtStart { SessionTimerText(model: model) }
                 Spacer(minLength: 0)
-                if timerShown { SessionTimerText(model: model) }
+                if timerShown && !timerAtStart { SessionTimerText(model: model) }
                 ForEach(bar) { barButton($0) }
                 moreMenu(bar: bar)
             }
