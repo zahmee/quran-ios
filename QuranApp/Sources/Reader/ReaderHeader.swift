@@ -70,17 +70,31 @@ struct ReaderHeader: View {
         .padding(.top, topInset > 0 ? 0 : 4)
     }
 
+    /// The page number on a small paper-coloured leaf, its corner folded on the leaf's outer side.
+    /// The outline and the number take separate colours, so the number can stand out on a quiet page.
     @ViewBuilder
     private func cornerPage(width: CGFloat) -> some View {
         if store.showButtonPage {
             let a = min(max(Double(store.showHeaderButtonOpacity) / 100, 0.25), 1)
+            let box = Brand.status(store.pageBoxColor, muted: colors.onSurfaceVariant).opacity(a)
+            let leaf = PageLeafShape(foldOnRight: model.currentPage % 2 == 1)
             Button { model.showGoTo = true } label: {
                 Text(Arabic.digits(model.currentPage))
-                    .font(AppFont.ui(14, .bold))
+                    .font(AppFont.ui(13, .bold))
                     .foregroundStyle(Brand.status(store.buttonPageColor, muted: colors.onSurfaceVariant).opacity(a))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .frame(width: width, height: btn)
+                    .minimumScaleFactor(0.6)
+                    .padding(.horizontal, 2)
+                    .padding(.top, 3)
+                    .frame(width: min(width - 6, 24), height: 27)
+                    .background(leaf.fill(colors.surface))
+                    .overlay(leaf.stroke(box, lineWidth: 1.5))
+                    .overlay(PageLeafFold(foldOnRight: model.currentPage % 2 == 1).stroke(box, lineWidth: 1.2))
+                    // The fold is drawn in screen terms, so the right-to-left layout must not mirror it.
+                    .environment(\.layoutDirection, .leftToRight)
+                    // Kept clear of the screen's top edge above and the surah bar below.
+                    .padding(.top, 4)
+                    .frame(width: width, height: btn, alignment: .top)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -442,5 +456,59 @@ struct SessionTimerText: View {
                 .padding(.horizontal, 6)
                 .lineLimit(1)
         }
+    }
+}
+
+/// Outline of a mushaf leaf: a rectangle with one top corner folded over.
+struct PageLeafShape: Shape {
+    var foldOnRight: Bool
+    static let fold: CGFloat = 7
+
+    func path(in r: CGRect) -> Path {
+        let f = min(Self.fold, r.width / 3), c: CGFloat = 2.5
+        var p = Path()
+        if foldOnRight {
+            p.move(to: CGPoint(x: r.minX + c, y: r.minY))
+            p.addLine(to: CGPoint(x: r.maxX - f, y: r.minY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.minY + f))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - c))
+            p.addQuadCurve(to: CGPoint(x: r.maxX - c, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.minX + c, y: r.maxY))
+            p.addQuadCurve(to: CGPoint(x: r.minX, y: r.maxY - c), control: CGPoint(x: r.minX, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.minX, y: r.minY + c))
+            p.addQuadCurve(to: CGPoint(x: r.minX + c, y: r.minY), control: CGPoint(x: r.minX, y: r.minY))
+        } else {
+            p.move(to: CGPoint(x: r.maxX - c, y: r.minY))
+            p.addLine(to: CGPoint(x: r.minX + f, y: r.minY))
+            p.addLine(to: CGPoint(x: r.minX, y: r.minY + f))
+            p.addLine(to: CGPoint(x: r.minX, y: r.maxY - c))
+            p.addQuadCurve(to: CGPoint(x: r.minX + c, y: r.maxY), control: CGPoint(x: r.minX, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.maxX - c, y: r.maxY))
+            p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.maxY - c), control: CGPoint(x: r.maxX, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.minY + c))
+            p.addQuadCurve(to: CGPoint(x: r.maxX - c, y: r.minY), control: CGPoint(x: r.maxX, y: r.minY))
+        }
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// The folded-over flap of `PageLeafShape`'s corner.
+struct PageLeafFold: Shape {
+    var foldOnRight: Bool
+
+    func path(in r: CGRect) -> Path {
+        let f = min(PageLeafShape.fold, r.width / 3)
+        var p = Path()
+        if foldOnRight {
+            p.move(to: CGPoint(x: r.maxX - f, y: r.minY))
+            p.addLine(to: CGPoint(x: r.maxX - f, y: r.minY + f))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.minY + f))
+        } else {
+            p.move(to: CGPoint(x: r.minX + f, y: r.minY))
+            p.addLine(to: CGPoint(x: r.minX + f, y: r.minY + f))
+            p.addLine(to: CGPoint(x: r.minX, y: r.minY + f))
+        }
+        return p
     }
 }

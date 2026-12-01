@@ -127,6 +127,8 @@ final class ReadingStore {
     // Full-screen button & side indicator
     var showButtonPage: Bool { didSet { set(showButtonPage, "show_button_page") } }
     var buttonPageColor: String { didSet { set(buttonPageColor, "button_page_color") } }
+    /// Outline of the page-shaped box around the full-screen page number.
+    var pageBoxColor: String { didSet { set(pageBoxColor, "page_box_color") } }
     var showHeaderButtonOpacity: Int { didSet { set(showHeaderButtonOpacity, "show_header_button_opacity") } }
     var buttonPosFraction: Double { didSet { set(buttonPosFraction, "button_pos_fraction") } }
     var showPageSideIndicator: Bool { didSet { set(showPageSideIndicator, "show_page_side_indicator") } }
@@ -206,6 +208,7 @@ final class ReadingStore {
 
         showButtonPage = bool("show_button_page", true)
         buttonPageColor = str("button_page_color", "red")
+        pageBoxColor = str("page_box_color", "muted")
         showHeaderButtonOpacity = int("show_header_button_opacity", 100)
         buttonPosFraction = d.object(forKey: "button_pos_fraction") as? Double ?? -1
         showPageSideIndicator = bool("show_page_side_indicator", true)

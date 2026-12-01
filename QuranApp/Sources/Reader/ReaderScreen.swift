@@ -42,7 +42,6 @@ struct ReaderScreen: View {
                 bottomStrip(strip: geo.safeAreaInsets.bottom)
 
                 if !model.headerVisible {
-                    if store.showPageSideIndicator { PageSideIndicator(page: model.currentPage, store: store) }
                     ReaderHeader(model: model, wide: wide, singleRow: singleRow, topInset: topInset,
                                  sideMargin: edgeMargin, cornersOnly: true) { perform($0, wide: wide) }
                         .padding(.leading, edgeMargin + geo.safeAreaInsets.leading)
@@ -253,13 +252,15 @@ struct ReaderScreen: View {
                             opacity: Double(store.topSurahBarOpacity) / 100)
     }
 
-    /// Room kept under the page: enough for the juz bar at its top and for the corner curve not to
-    /// clip the last line (page text starts ~16 pt from the sides, where an r ≈ 55 corner rises ~16 pt)
-    /// — never more than the home-bar strip.
+    /// This phone's rounded screen corners.
+    private var displayCorner: DisplayCorner { .forModel(DeviceInfo.modelIdentifier) }
+
+    /// Room kept under the page: just enough for the rounded corners not to clip the last line at
+    /// this side margin, and for the juz bar when it is shown. None without rounded corners.
     private func pageBottomGap(strip: CGFloat) -> CGFloat {
         guard strip > 0 else { return 0 }
         let bar = store.showBottomJuzBar ? CGFloat(store.bottomJuzBarThickness) + 4 : 0
-        return min(strip, max(18, bar))
+        return max(displayCorner.pageGap(margin: edgeMargin), bar)
     }
 
     /// The juz bar, right under the page in the bottom gap.
@@ -270,21 +271,13 @@ struct ReaderScreen: View {
             let thickness = CGFloat(store.bottomJuzBarThickness)
             bottomJuzBar
                 .clipShape(Capsule())
-                .padding(.horizontal, strip > 0 ? Self.cornerClearance(lift: max(gap - 2 - thickness, 0)) : 0)
+                .padding(.horizontal, strip > 0 ? displayCorner.inset(lift: max(gap - 2 - thickness, 0)) + 6 : 0)
                 .padding(.top, gap > thickness + 2 ? 2 : 0)
                 .frame(height: max(gap, thickness), alignment: .top)
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .ignoresSafeArea(edges: .bottom)
                 .allowsHitTesting(false)
         }
-    }
-
-    /// How far from each side a bar `lift` pt above the edge must start to stay clear of the rounded
-    /// display corners (Face ID iPhones ≈ 55 pt radius): the corner curve is r − √(r² − (r − d)²) high at d.
-    static func cornerClearance(lift: CGFloat) -> CGFloat {
-        let r: CGFloat = 55
-        let y = min(max(lift, 0), r)
-        return r - (r * r - (r - y) * (r - y)).squareRoot() + 6
     }
 
     private var bottomJuzBar: some View {
@@ -361,32 +354,6 @@ struct ProgressLine: View {
             .environment(\.layoutDirection, .leftToRight)
         }
         .frame(height: thickness)
-    }
-}
-
-/// Bar on the screen edge of the current page's side: odd → right, even → left (spec 01 §7.2).
-struct PageSideIndicator: View {
-    let page: Int
-    let store: ReadingStore
-    @Environment(\.appColors) private var colors
-
-    var body: some View {
-        let t = CGFloat(store.pageSideIndicatorThickness)
-        let right = page % 2 == 1
-        HStack(spacing: 0) {
-            if right { Spacer() }
-            UnevenRoundedRectangle(
-                topLeadingRadius: right ? t / 2 : 0, bottomLeadingRadius: right ? t / 2 : 0,
-                bottomTrailingRadius: right ? 0 : t / 2, topTrailingRadius: right ? 0 : t / 2
-            )
-            .fill(Brand.status(store.pageSideIndicatorColor, muted: colors.onSurfaceVariant)
-                .opacity(Double(store.pageSideIndicatorOpacity) / 100))
-            .frame(width: t, height: CGFloat(store.pageSideIndicatorLength))
-            if !right { Spacer() }
-        }
-        .environment(\.layoutDirection, .leftToRight)
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
     }
 }
 

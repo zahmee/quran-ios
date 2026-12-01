@@ -221,19 +221,12 @@ private struct InterfaceTab: View {
             colorRow("لون مدة الجلسة", $store.sessionTimerColor, muted: colors.onSurfaceVariant)
         }
         SettingsPanel(symbol: "chevron.down.circle", title: "رقم الصفحة في توسيع مساحة القراءة",
-                      body_: "رقم الصفحة بجانب الكاميرا حين يُخفى الرأس: يمينها للصفحة اليمنى ويسارها لليسرى. وإشارة اتجاه الصفحة.") {
+                      body_: "رقم الصفحة في إطار على شكل صفحة بجانب الكاميرا حين يُخفى الرأس: يمينها للصفحة اليمنى ويسارها لليسرى.") {
             ToggleRow(symbol: "number", title: "عرض رقم الصفحة",
                       body_: "إظهار رقم الصفحة الحالية بجانب الكاميرا.", isOn: $store.showButtonPage)
             colorRow("لون رقم الصفحة", $store.buttonPageColor, muted: colors.onSurfaceVariant)
+            colorRow("لون إطار الصفحة", $store.pageBoxColor, muted: colors.onSurfaceVariant)
             ChoiceRow(label: "شفافية رقم الصفحة", options: SettingChoices.opacity, selection: $store.showHeaderButtonOpacity)
-            MushafDivider(padding: 4)
-            ToggleRow(symbol: "sidebar.right", title: "إشارة اتجاه الصفحة",
-                      body_: "شريط صغير على حافة الشاشة في وضع ملء الشاشة: على اليمين للصفحة اليمنى، وعلى اليسار للصفحة اليسرى.",
-                      isOn: $store.showPageSideIndicator)
-            colorRow("لون الإشارة", $store.pageSideIndicatorColor, muted: colors.onSurfaceVariant)
-            ChoiceRow(label: "سمك الإشارة", options: SettingChoices.thickness, selection: $store.pageSideIndicatorThickness)
-            ChoiceRow(label: "طول الإشارة", options: SettingChoices.length, selection: $store.pageSideIndicatorLength)
-            ChoiceRow(label: "شفافية الإشارة", options: SettingChoices.opacity, selection: $store.pageSideIndicatorOpacity)
         }
         SettingsPanel(symbol: "chart.line.flattrend.xyaxis", title: "أشرطة التقدم",
                       body_: "خطان رفيعان يمتلئان من اليمين: أعلى الصفحة لتقدم السورة، وأسفلها لتقدم الجزء.") {

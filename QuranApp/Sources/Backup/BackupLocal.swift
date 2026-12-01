@@ -13,7 +13,7 @@ extension ReadingStore {
             "showSurahNumber": showSurahNumber, "showSurahAyahCount": showSurahAyahCount, "showSurahProgress": showSurahProgress,
             "showJuzProgressPercent": showJuzProgressPercent, "showJuzProgressPages": showJuzProgressPages,
             "showReadingPosition": showReadingPosition, "clockColor": clockColor, "sessionTimerColor": sessionTimerColor,
-            "showButtonPage": showButtonPage, "buttonPageColor": buttonPageColor, "showHeaderButtonOpacity": showHeaderButtonOpacity,
+            "showButtonPage": showButtonPage, "buttonPageColor": buttonPageColor, "pageBoxColor": pageBoxColor, "showHeaderButtonOpacity": showHeaderButtonOpacity,
             "buttonPosFraction": buttonPosFraction,
             "showBottomJuzBar": showBottomJuzBar, "bottomJuzBarColor": bottomJuzBarColor,
             "bottomJuzBarThickness": bottomJuzBarThickness, "bottomJuzBarOpacity": bottomJuzBarOpacity,
@@ -68,6 +68,7 @@ extension ReadingStore {
         if let v = t("sessionTimerColor") { sessionTimerColor = v }
         if let v = b("showButtonPage") { showButtonPage = v }
         if let v = t("buttonPageColor") { buttonPageColor = v }
+        if let v = t("pageBoxColor") { pageBoxColor = v }
         if let v = i("showHeaderButtonOpacity") { showHeaderButtonOpacity = v }
         if let v = s["buttonPosFraction"] as? Double { buttonPosFraction = v }
         if let v = b("showBottomJuzBar") { showBottomJuzBar = v }

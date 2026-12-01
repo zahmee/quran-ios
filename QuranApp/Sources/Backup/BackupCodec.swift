@@ -43,7 +43,7 @@ enum BackupCodec {
         .bool("showSurahNumber", false), .bool("showSurahAyahCount", false), .bool("showSurahProgress", false),
         .bool("showJuzProgressPercent", false), .bool("showJuzProgressPages", false), .bool("showReadingPosition", false),
         .text("clockColor", "muted"), .text("sessionTimerColor", "muted"),
-        .bool("showButtonPage", true), .text("buttonPageColor", "red"), .int("showHeaderButtonOpacity", 100, 25...100),
+        .bool("showButtonPage", true), .text("buttonPageColor", "red"), .text("pageBoxColor", "muted"), .int("showHeaderButtonOpacity", 100, 25...100),
         .bool("showBottomJuzBar", false), .text("bottomJuzBarColor", "blue"),
         .int("bottomJuzBarThickness", 4, 1...24), .int("bottomJuzBarOpacity", 100, 0...100),
         .bool("showTopSurahBar", false), .text("topSurahBarColor", "green"),
