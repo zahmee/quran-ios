@@ -345,21 +345,37 @@ struct ExplanationSheet: View {
         }
     }
 
+    /// Previous sits on the right and next on the left (the reader is right to left), each in its
+    /// own framed button with an arrow pointing outward: gold for back, green for forward, so the
+    /// two directions never look alike.
     private func stepButton(_ caption: String, _ target: AyahMarker, alignment: HorizontalAlignment) -> some View {
-        Button {
+        let forward = alignment == .trailing
+        let tint = forward ? Brand.statusGreen : Brand.statusGold
+        let arrow = Image(systemName: forward ? "chevron.left" : "chevron.right")
+            .font(.system(size: 15, weight: .bold)).foregroundStyle(tint)
+        return Button {
             model.show(target)
             reader.selected = target
             if reader.currentPage != target.page { reader.jump(to: target.page) }
         } label: {
-            VStack(alignment: alignment, spacing: 1) {
-                Text(caption).font(AppFont.labelSmall).foregroundStyle(colors.onSurfaceVariant)
-                Text(target.surahNumber == m.surahNumber ? "الآية \(Arabic.digits(target.ayahNumber))"
-                     : "\(target.surahNameAr) \(Arabic.digits(target.ayahNumber))")
-                    .font(AppFont.ui(14, .semibold)).foregroundStyle(colors.primary)
+            HStack(spacing: 8) {
+                if !forward { arrow }
+                VStack(alignment: alignment, spacing: 1) {
+                    Text(caption).font(AppFont.labelSmall).foregroundStyle(colors.onSurfaceVariant)
+                    Text(target.surahNumber == m.surahNumber ? "الآية \(Arabic.digits(target.ayahNumber))"
+                         : "\(target.surahNameAr) \(Arabic.digits(target.ayahNumber))")
+                        .font(AppFont.ui(14, .semibold)).foregroundStyle(tint)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+                if forward { arrow }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, 6).padding(.horizontal, 12)
+            .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(tint, lineWidth: 1.5))
+            .contentShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(forward ? "الآية التالية" : "الآية السابقة")
     }
 }
 
