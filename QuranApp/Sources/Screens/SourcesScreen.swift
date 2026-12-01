@@ -13,13 +13,13 @@ struct SourcesScreen: View {
     private static let complex = "مجمع الملك فهد لطباعة المصحف الشريف"
     private static let center = "مركز تفسير للدراسات القرآنية"
     private static let cc = "CC\u{00A0}BY\u{00A0}4.0"
-    private static let complexLink = SourceLink(title: "موقع المجمع", url: "https://qurancomplex.gov.sa/quran-dev/")
+    private static let complexLink = SourceLink(title: "موقع المجمع", url: "https://qurancomplex.gov.sa/")
     private static let centerLink = SourceLink(title: "موقع مركز تفسير", url: "https://tafsir.net")
     private static let ccLink = SourceLink(title: "نص رخصة CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/")
 
     static let groups: [SourceGroup] = [
         SourceGroup(symbol: "checkmark.seal", title: "المصحف", entries: [
-            Entry(title: "صفحات المصحف", body: "نسخة من مصحف المدينة المنورة الصادر عن \(complex).", links: [complexLink]),
+            Entry(title: "صفحات المصحف", body: "نسخة من مصحف المدينة المنورة الصادر عن \(complex)، تُعرض صفحاته كما هي دون أي تغيير في النص أو الرسم. والحقوق للمجمع، والتطبيق مجاني لا يبيع شيئًا منها.", links: [complexLink]),
             Entry(title: "نص الآيات وتقسيمها",
                   body: "نص الآيات بالرسم العثماني المستخدم في البحث والنسخ، وأسماء السور وتقسيم الآيات، من واجهة Quran.com البرمجية (الإصدار الرابع). أما مواضع الآيات على الصفحات فأُعدّت لهذا التطبيق على صوره.",
                   links: [SourceLink(title: "موقع Quran.com", url: "https://quran.com")]),
@@ -31,8 +31,8 @@ struct SourcesScreen: View {
             Entry(title: "المختصر في تفسير القرآن الكريم",
                   body: "من قاعدة بيانات \(center)، برخصة المشاع الإبداعي \(cc).\n\nوقد عُدّل: أُبرزت الكلمات المفسَّرة بدل علاماتها، وأُصلحت علامات مختلة في مواضع يسيرة، ولم تُغيَّر كلماته.",
                   links: [centerLink, ccLink]),
-            Entry(title: "التفسير الميسر", body: "الإصدار 3.0، من إصدارات \(complex).", links: [complexLink]),
-            Entry(title: "معاني الكلمات", body: "«الميسر في غريب القرآن الكريم»، الطبعة الثانية، من إصدارات \(complex).", links: [complexLink]),
+            Entry(title: "التفسير الميسر", body: "الإصدار 3.0، من إصدارات \(complex)، بنصه دون تعديل.", links: [complexLink]),
+            Entry(title: "معاني الكلمات", body: "«الميسر في غريب القرآن الكريم»، الطبعة الثانية، من إصدارات \(complex)، بنصه دون تعديل.", links: [complexLink]),
             Entry(title: "أسباب النزول",
                   body: "لمئتي آية، من قاعدة بيانات \(center)، برخصة المشاع الإبداعي \(cc). ولا تذكر القاعدة الكتاب الذي نُقلت منه.\n\nوقد عُدّل: حُذفت الوسوم وأكثر حواشي المحقق وأُبقي تخريج الأحاديث، وحُذف صفّان مكرران منسوبان إلى غير آيتهما.",
                   links: [centerLink, ccLink]),
@@ -71,8 +71,11 @@ struct SourcesScreen: View {
         ]),
         SourceGroup(symbol: "chevron.left.forwardslash.chevron.right", title: "المكتبات والخدمات", entries: [
             Entry(title: "مكتبات النظام",
-                  body: "بُني التطبيق بلغة Swift وواجهة SwiftUI من Apple، دون مكتبات خارجية في هذا الإصدار.",
+                  body: "بُني التطبيق بلغة Swift وواجهة SwiftUI من Apple.",
                   links: []),
+            Entry(title: "Firebase",
+                  body: "حساب النسخ الاحتياطي ومزامنة القراءة بين الأجهزة، بمكتبتي Firebase Auth و Cloud Firestore من Google، برخصة Apache 2.0. ولا تُستعمل للإعلانات ولا لتتبّع القارئ.",
+                  links: [SourceLink(title: "نص رخصة Apache 2.0", url: "https://www.apache.org/licenses/LICENSE-2.0")]),
             Entry(title: "التقويم الهجري", body: "تقويم أم القرى كما يوفّره نظام iOS نفسه.", links: []),
         ]),
     ]
