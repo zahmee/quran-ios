@@ -35,6 +35,24 @@ struct BackupTests {
         #expect(throws: BackupError.self) { try BackupCodec.decode(Data(cut)) { _ in 286 } }
     }
 
+    /// A number too large for Int is refused like any other bad value, rather than stopping the app.
+    @Test func rejectsNumbersBeyondInt() throws {
+        var root: [String: Any] = [
+            "schemaVersion": 1, "backupId": "x", "createdAt": 1e19, "pageCount": 604,
+            "reading": ["settings": ["lastPage": 5, "visitedPages": [], "readPages": [], "hiddenButtons": []],
+                        "bookmarks": [], "bookmarks2": []],
+            "sessions": [], "khatmas": []
+        ]
+        let hugeDate = try Gzip.compress(JSONSerialization.data(withJSONObject: root))
+        #expect(throws: BackupError.self) { try BackupCodec.decode(hugeDate) { _ in 286 } }
+
+        root["createdAt"] = 1
+        root["reading"] = ["settings": ["lastPage": 5, "visitedPages": [1e300], "readPages": [], "hiddenButtons": []],
+                           "bookmarks": [], "bookmarks2": []]
+        let hugePage = try Gzip.compress(JSONSerialization.data(withJSONObject: root))
+        #expect(throws: BackupError.self) { try BackupCodec.decode(hugePage) { _ in 286 } }
+    }
+
     @Test func oldBackupDefaults() throws {
         // A minimal older backup: missing fields take the old meanings (edgeMargin none, bottom bar off).
         let root: [String: Any] = [

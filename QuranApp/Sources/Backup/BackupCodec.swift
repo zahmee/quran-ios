@@ -209,8 +209,8 @@ enum BackupCodec {
 
     private static func int(_ v: Any?) -> Int? {
         guard let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
-        let d = n.doubleValue
-        return d == d.rounded() ? Int(d) : nil
+        // `exactly`: nil for a fraction, and for a number too large for Int, which `Int(d)` traps on.
+        return Int(exactly: n.doubleValue)
     }
 
     private static func long(_ v: Any?) -> Int64? { int(v).map(Int64.init) }

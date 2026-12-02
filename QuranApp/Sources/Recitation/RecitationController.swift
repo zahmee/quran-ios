@@ -253,7 +253,8 @@ final class RecitationController {
     }
 
     private func load(_ reciter: Reciter, surah: Int) async throws {
-        if loadedSurah == surah, player.currentItem != nil { return }
+        // A failed item never plays again, so a retry after a stream error needs a new one.
+        if loadedSurah == surah, let loaded = player.currentItem, loaded.status != .failed, loaded.error == nil { return }
         let url = RecitationDownloads.shared.localFile(reciter: reciter.id, surah: surah) ?? reciter.surahURL(surah)
         let item = AVPlayerItem(url: url)
         item.audioTimePitchAlgorithm = .timeDomain

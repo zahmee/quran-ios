@@ -9,8 +9,6 @@ struct ShareRequest: Identifiable {
 }
 
 enum ShareText {
-    static let storeLink = "https://apps.apple.com/app/natlu"
-
     static func spanLabel(_ ayahs: [AyahMarker]) -> String {
         guard let first = ayahs.first, let last = ayahs.last else { return "" }
         return ayahs.count == 1 ? "\(first.surahNameAr) • الآية \(Arabic.digits(first.ayahNumber))"
@@ -25,7 +23,9 @@ enum ShareText {
         return body + "\n﴿" + spanLabel(ayahs) + "﴾"
     }
 
-    static func withAppLink(_ caption: String) -> String { caption + "\n\nتطبيق نتلو: " + storeLink }
+    static func withAppLink(_ caption: String) -> String {
+        caption + "\n\nتطبيق نتلو" + (AppLinks.appStore.map { ": " + $0 } ?? "")
+    }
 }
 
 struct ShareSheet: View {

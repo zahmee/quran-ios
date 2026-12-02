@@ -8,8 +8,10 @@ struct ReaderHeader: View {
     let topInset: CGFloat
     /// The reading edge margin the screen already applied on each side.
     var sideMargin: CGFloat = 0
-    /// Full screen: only settings and More stay, in the strip beside the camera.
-    var cornersOnly = false
+    /// Full screen: only settings, More, restore and the page number stay, laid out as this says.
+    var corner: CornerControls?
+    /// Width beside the page on each side, for `CornerControls.gutters`.
+    var gutter: (leading: CGFloat, trailing: CGFloat) = (0, 0)
     let perform: (HeaderAction) -> Void
 
     @Environment(\.appColors) private var colors
@@ -18,7 +20,11 @@ struct ReaderHeader: View {
     private var icon: CGFloat { store.bigButtons ? 22 : 18 }
 
     var body: some View {
-        if cornersOnly { corners } else { bar }
+        switch corner {
+        case nil: bar
+        case .gutters(let restore): gutters(restore: restore)
+        default: corners
+        }
     }
 
     // MARK: Camera strip
@@ -68,6 +74,29 @@ struct ReaderHeader: View {
         }
         .frame(height: max(topInset - 6, btn))
         .padding(.top, topInset > 0 ? 0 : 4)
+    }
+
+    /// Landscape iPhone: the page fills the width between the two safe-area gutters, so the controls
+    /// stack in the gutters, against the page and above the camera's level. Settings and More keep
+    /// the sides they have in portrait, and the page number goes under the one on its leaf's side.
+    private func gutters(restore: Bool) -> some View {
+        let rightLeaf = model.currentPage % 2 == 1
+        // RTL: the first stack is the right one, and each stack's inner edge is toward the page.
+        return HStack(alignment: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                settingsButton()
+                if rightLeaf { cornerPage(width: btn) }
+            }
+            .frame(width: gutter.leading, alignment: .trailing)
+            Spacer(minLength: 0)
+            VStack(spacing: 0) {
+                moreMenu(bar: [], width: btn)
+                if restore { restoreButton(width: btn) }
+                if !rightLeaf { cornerPage(width: btn) }
+            }
+            .frame(width: gutter.trailing, alignment: .leading)
+        }
+        .padding(.top, CornerControls.topPadding)
     }
 
     /// The page number on a small paper-coloured leaf, its corner folded on the leaf's outer side.
@@ -274,7 +303,9 @@ struct ReaderHeader: View {
                 }
             }
             Divider()
-            Button { openGuide() } label: { Label("دليل الميزات", systemImage: "questionmark.circle") }
+            if let guide = AppLinks.featureGuide {
+                Button { openURL(guide) } label: { Label("دليل الميزات", systemImage: "questionmark.circle") }
+            }
             Button { model.open(.about) } label: { Label("حول التطبيق", systemImage: "info.circle") }
         } label: {
             Image(systemName: "ellipsis").rotationEffect(.degrees(90))
@@ -286,7 +317,6 @@ struct ReaderHeader: View {
     }
 
     @Environment(\.openURL) private var openURL
-    private func openGuide() { openURL(URL(string: "https://zahmee.github.io/quran/features/")!) }
 
     @ViewBuilder
     private var paletteMenu: some View {

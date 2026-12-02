@@ -16,6 +16,12 @@ struct ReaderScreen: View {
             let singleRow = geo.size.width > geo.size.height || wide
             let fill = store.fill(wide: wide)
             let topInset = geo.safeAreaInsets.top
+            // Full screen: where the remaining controls go without covering the page.
+            let corner = model.headerVisible ? nil : CornerControls.layout(
+                safeTop: topInset, sideInset: min(geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing),
+                margin: edgeMargin, screenHeight: geo.size.height + topInset + geo.safeAreaInsets.bottom,
+                button: store.bigButtons ? 40 : 32, showsPage: store.showButtonPage, model: DeviceInfo.modelIdentifier)
+            let inGutters = corner?.inGutters ?? false
 
             ZStack {
                 colors.background.ignoresSafeArea()
@@ -28,9 +34,7 @@ struct ReaderScreen: View {
                             .padding(.trailing, edgeMargin + geo.safeAreaInsets.trailing)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    if !model.headerVisible {
-                        Color.clear.frame(height: CameraCutout.forScreen(safeTop: topInset, model: DeviceInfo.modelIdentifier).bottom)
-                    }
+                    if let corner { Color.clear.frame(height: corner.pageTop) }
                     if store.showTopSurahBar { topSurahBar }
                     pager(fill: fill)
                         .padding(.leading, edgeMargin + geo.safeAreaInsets.leading)
@@ -41,11 +45,15 @@ struct ReaderScreen: View {
 
                 bottomStrip(strip: geo.safeAreaInsets.bottom)
 
-                if !model.headerVisible {
+                if let corner {
+                    // In the gutters the controls use the room beside the page, so the row spans the
+                    // whole screen; otherwise it keeps to the page's own width.
                     ReaderHeader(model: model, wide: wide, singleRow: singleRow, topInset: topInset,
-                                 sideMargin: edgeMargin, cornersOnly: true) { perform($0, wide: wide) }
-                        .padding(.leading, edgeMargin + geo.safeAreaInsets.leading)
-                        .padding(.trailing, edgeMargin + geo.safeAreaInsets.trailing)
+                                 sideMargin: edgeMargin, corner: corner,
+                                 gutter: (leading: edgeMargin + geo.safeAreaInsets.leading,
+                                          trailing: edgeMargin + geo.safeAreaInsets.trailing)) { perform($0, wide: wide) }
+                        .padding(.leading, inGutters ? 0 : edgeMargin + geo.safeAreaInsets.leading)
+                        .padding(.trailing, inGutters ? 0 : edgeMargin + geo.safeAreaInsets.trailing)
                         .frame(maxHeight: .infinity, alignment: .top)
                         .ignoresSafeArea()
                 }
@@ -191,49 +199,76 @@ struct ReaderScreen: View {
 
     // MARK: Pager (spec 01 §5)
 
+    /// The page to return to while the pager's size is changing. A plain reference: it is read and
+    /// written only inside the pager's own callbacks, and must not redraw the screen.
+    private final class PendingResize {
+        var page: Int?
+    }
+    @State private var resize = PendingResize()
+
     @ViewBuilder
     private func pager(fill: Bool) -> some View {
-        GeometryReader { geo in
-            let colorIndex = store.bookmarkColorIndex
-            let noteKeys = model.notes.ayahKeys
-            let pages = ForEach(1...QuranData.pageCount, id: \.self) { page in
-                MushafPageView(
-                    page: page,
-                    markers: model.data?.markers(onPage: page) ?? [],
-                    fillScreen: fill,
-                    selectedKey: model.selected?.page == page ? model.selected?.verseKey : nil,
-                    bookmarkColors: colorIndex,
-                    flash: model.flash.keys.isEmpty ? FlashRequest() : model.flash,
-                    noteKeys: store.showNoteMarks ? noteKeys : [],
-                    noteOpacity: Double(store.noteMarkOpacity) / 100,
-                    recitingKey: model.recitation.current?.verseKey,
-                    stars: store.showReadingPosition && page == model.currentPage ? (model.data?.hizbStars[page] ?? []) : [],
-                    starToken: page == model.currentPage ? model.positionToken : 0,
-                    scrollsInside: !store.verticalPaging
-                ) { marker, rect in
-                    model.selected = marker
-                    model.selectedScreenRect = rect
-                }
-                .frame(width: geo.size.width, height: geo.size.height)
-                .clipped()
+        let colorIndex = store.bookmarkColorIndex
+        let noteKeys = model.notes.ayahKeys
+        let pages = ForEach(1...QuranData.pageCount, id: \.self) { page in
+            MushafPageView(
+                page: page,
+                markers: model.data?.markers(onPage: page) ?? [],
+                fillScreen: fill,
+                selectedKey: model.selected?.page == page ? model.selected?.verseKey : nil,
+                bookmarkColors: colorIndex,
+                flash: model.flash.keys.isEmpty ? FlashRequest() : model.flash,
+                noteKeys: store.showNoteMarks ? noteKeys : [],
+                noteOpacity: Double(store.noteMarkOpacity) / 100,
+                recitingKey: model.recitation.current?.verseKey,
+                stars: store.showReadingPosition && page == model.currentPage ? (model.data?.hizbStars[page] ?? []) : [],
+                starToken: page == model.currentPage ? model.positionToken : 0,
+                scrollsInside: !store.verticalPaging
+            ) { marker, rect in
+                model.selected = marker
+                model.selectedScreenRect = rect
             }
-            Group {
-                if store.verticalPaging {
-                    ScrollView(.vertical) { LazyVStack(spacing: 0) { pages }.scrollTargetLayout() }
-                } else {
-                    ScrollView(.horizontal) { LazyHStack(spacing: 0) { pages }.scrollTargetLayout() }
-                }
+            // Each page takes its size from the scroll view itself. Paging steps by the scroll view's
+            // own size, and that can be a pixel off the size measured around it (386⅓ pt against
+            // 386 pt after a change of appearance): sized from outside, the pixel added up page after
+            // page, and by page 125 a 41 pt strip of the next page was showing.
+            .containerRelativeFrame([.horizontal, .vertical])
+            .clipped()
+        }
+        Group {
+            if store.verticalPaging {
+                ScrollView(.vertical) { LazyVStack(spacing: 0) { pages }.scrollTargetLayout() }
+            } else {
+                ScrollView(.horizontal) { LazyHStack(spacing: 0) { pages }.scrollTargetLayout() }
             }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $model.pagerPosition)
-            .scrollIndicators(.hidden)
-            .onScrollPhaseChange { _, phase in
-                if phase == .idle, let p = model.pagerPosition { model.onPageSettled(p) }
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $model.pagerPosition)
+        .scrollIndicators(.hidden)
+        // The screen was turned, or a window resized. The scroll view carries its offset in points
+        // across the change, and in a right-to-left pager that offset belongs to another page
+        // altogether (page 4 became page 156 on an iPad turned after a finger had been on the page).
+        // SwiftUI puts the page back by itself only when nothing had touched it, so put the settled
+        // page back.
+        .onScrollGeometryChange(for: CGSize.self) { $0.containerSize } action: { old, new in
+            // Only along the way the pages run: the other length moves no page.
+            let moved = store.verticalPaging ? new.height - old.height : new.width - old.width
+            guard old.width > 0, old.height > 0, abs(moved) > 1 else { return }
+            resize.page = model.currentPage
+            model.pagerPosition = nil
+            DispatchQueue.main.async {
+                guard let p = resize.page else { return }
+                resize.page = nil
+                model.pagerPosition = p
             }
-            .onChange(of: store.verticalPaging) { _, _ in
-                let p = model.currentPage
-                DispatchQueue.main.async { model.pagerPosition = p }
-            }
+        }
+        .onScrollPhaseChange { _, phase in
+            // Not while a resize is being put right: where the pager rests then is not a page turn.
+            if phase == .idle, resize.page == nil, let p = model.pagerPosition { model.onPageSettled(p) }
+        }
+        .onChange(of: store.verticalPaging) { _, _ in
+            let p = model.currentPage
+            DispatchQueue.main.async { model.pagerPosition = p }
         }
         // Not into the safe area: in full screen the pager starts inside the top inset, and a
         // background spreading up from there would cover the surah bar above it.

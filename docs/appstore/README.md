@@ -70,7 +70,7 @@
 حفظ قراءتك
 • نسخة احتياطية في ملف، أو حساب اختياري باسم مستخدم فقط، لمزامنة موضع قراءتك بين أجهزتك.
 
-مجاني بالكامل، بلا إعلانات ولا اشتراكات، ولا يجمع بياناتك.
+مجاني بالكامل، بلا إعلانات ولا اشتراكات ولا تتبّع. وتبقى قراءتك على جهازك ما لم تنشئ الحساب الاختياري.
 مصدر كل نص في التطبيق مذكور في «المصادر والتراخيص».
 ```
 
@@ -83,7 +83,7 @@
 | الحقل | القيمة |
 |---|---|
 | Support URL | `https://cdit.co/contact.html` |
-| Marketing URL | `https://zahmee.github.io/quran/features/` |
+| Marketing URL | اتركه فارغًا (اختياري). صفحة `zahmee.github.io/quran/features/` خاصة بنسخة أندرويد: فيها رابط Google Play ومقاطعها من تطبيق أندرويد، وأبل لا تقبل ذلك في بيانات تطبيق iOS |
 | Copyright | `2026 CDIT` |
 | Version | 1.0.0 |
 
@@ -124,6 +124,10 @@ All content sources and licenses are listed in-app: Settings → App info → So
 منشورة على `https://zahmee.github.io/quran/privacy-policy.html`، وهي صفحة واحدة لنسختي أندرويد و iOS. وصفحة طلب حذف الحساب لمن فقد التطبيق: `https://zahmee.github.io/quran/delete-account.html`. مصدرهما مجلد `docs/` في المستودع `zahmee/quran`.
 
 ## ٩. الرفع إلى TestFlight ثم المتجر
+
+قبل أول بناء يُرفع، رابطان في `QuranApp/Sources/Core/AppLinks.swift` فارغان عن قصد، وما يعرضهما مخفي حتى يُملآ:
+- `appStore`: رابط صفحة التطبيق `https://apps.apple.com/app/id<الرقم>`. الرقم يظهر في App Store Connect ← App Information ← Apple ID بعد إنشاء التطبيق. بدونه تنتهي كل مشاركة بـ«تطبيق نتلو» دون رابط.
+- `featureGuide`: عنوان دليل الميزات الخاص بنسخة iOS. ما دام فارغًا لا يظهر «دليل الميزات» في قائمة المزيد ولا في «حول التطبيق».
 
 بعد تفعيل الحساب، يرفع Claude البناء. ثم في App Store Connect:
 1. **TestFlight:** أضف المختبرين، أو فعّل Public Link وأرسله.

@@ -15,10 +15,10 @@ struct AboutScreen: View {
             ScrollView {
                 VStack(spacing: 16) {
                     identity
-                    panel("questionmark.circle", "دليل الميزات",
-                          "شرح كل ميزة بمقطع قصير من التطبيق نفسه: كيف تصل إليها وكيف تستعملها، وما الجديد في كل إصدار.") {
-                        TonalButton(title: "افتح دليل الميزات", symbol: "arrow.up.forward.square") {
-                            openURL(URL(string: "https://zahmee.github.io/quran/features/")!)
+                    if let guide = AppLinks.featureGuide {
+                        panel("questionmark.circle", "دليل الميزات",
+                              "شرح كل ميزة بمقطع قصير من التطبيق نفسه: كيف تصل إليها وكيف تستعملها، وما الجديد في كل إصدار.") {
+                            TonalButton(title: "افتح دليل الميزات", symbol: "arrow.up.forward.square") { openURL(guide) }
                         }
                     }
                     trust
