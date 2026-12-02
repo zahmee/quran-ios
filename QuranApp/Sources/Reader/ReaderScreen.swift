@@ -28,8 +28,12 @@ struct ReaderScreen: View {
                                          margin: edgeMargin, model: DeviceInfo.modelIdentifier)
             // The buttons themselves keep to the safe area, clear of the camera and the rounded corners.
             let safe = (leading: edgeMargin + geo.safeAreaInsets.leading, trailing: edgeMargin + geo.safeAreaInsets.trailing)
+            // A turned iPhone reads in full screen only: the header took a tenth of the little height
+            // the page has there. `headerVisible` keeps the choice made upright, for when it is turned back.
+            let turnedPhone = UIDevice.current.userInterfaceIdiom == .phone && geo.size.width > geo.size.height
+            let headerShown = model.headerVisible && !turnedPhone
             // Full screen: where the remaining controls go without covering the page.
-            let corner = model.headerVisible ? nil : CornerControls.layout(
+            let corner = headerShown ? nil : CornerControls.layout(
                 safeTop: topInset, sideInset: min(geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing),
                 sides: sides, screenHeight: geo.size.height + topInset + geo.safeAreaInsets.bottom,
                 bottomGap: pageBottomGap(strip: geo.safeAreaInsets.bottom),
@@ -40,7 +44,7 @@ struct ReaderScreen: View {
                 colors.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    if model.headerVisible {
+                    if headerShown {
                         ReaderHeader(model: model, wide: wide, singleRow: singleRow, topInset: topInset,
                                      sideMargin: edgeMargin,
                                      band: (leading: max(safe.leading - sides.leading, 0),
@@ -64,7 +68,7 @@ struct ReaderScreen: View {
                     // The column uses the room beside the page, so it is laid out over the whole
                     // screen; the other layouts keep to the page's own width.
                     ReaderHeader(model: model, wide: wide, singleRow: singleRow, topInset: topInset,
-                                 sideMargin: edgeMargin, corner: corner) { perform($0, wide: wide) }
+                                 sideMargin: edgeMargin, corner: corner, canShowHeader: !turnedPhone) { perform($0, wide: wide) }
                         .padding(.leading, inColumn ? 0 : safe.leading)
                         .padding(.trailing, inColumn ? 0 : safe.trailing)
                         .frame(maxHeight: .infinity, alignment: .top)

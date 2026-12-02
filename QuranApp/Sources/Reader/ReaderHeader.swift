@@ -8,8 +8,12 @@ struct ReaderHeader: View {
     let topInset: CGFloat
     /// The reading edge margin the screen already applied on each side.
     var sideMargin: CGFloat = 0
-    /// Full screen: only settings, More, restore and the page number stay, laid out as this says.
+    /// Full screen: only settings, More, the page number and (but on a turned iPhone) restore stay,
+    /// laid out as this says.
     var corner: CornerControls?
+    /// Whether full screen offers to bring the header back: not on a turned iPhone, which reads in
+    /// full screen only.
+    var canShowHeader = true
     /// How far the bar's background reaches past its buttons on each side, to the page's own sides:
     /// on a turned iPhone the page runs nearer the screen's sides than the buttons may go.
     var band: (leading: CGFloat, trailing: CGFloat) = (0, 0)
@@ -51,7 +55,7 @@ struct ReaderHeader: View {
             // The More side holds More, restore and (on even pages) the page number. Frames narrow to
             // 32 pt before restore is dropped; More offers it too («إظهار رأس الصفحة»).
             let pair = (room - pageW) / 2
-            let showRestore = pair >= min(btn, 32)
+            let showRestore = canShowHeader && pair >= min(btn, 32)
             let slot = showRestore ? min(btn, pair) : min(btn, room - pageW)
             HStack(spacing: 0) {
                 // RTL: the first group is the right one; each page number sits on the camera side.
@@ -77,13 +81,13 @@ struct ReaderHeader: View {
         .padding(.top, topInset > 0 ? 0 : 4)
     }
 
-    private enum Slot: Hashable { case settings, more, page, restore }
+    private enum Slot: Hashable { case settings, more, page }
 
     /// Landscape iPhone: the page runs from the camera to the far side of the screen, so the controls
     /// stand in one column in the room on the camera's side, against the page: as many as fit above
     /// the camera, the rest just below it.
     private func column(_ c: CornerControls.Column) -> some View {
-        let slots: [Slot] = [.settings, .more] + (store.showButtonPage ? [.page] : []) + (c.restore ? [.restore] : [])
+        let slots: [Slot] = [.settings, .more] + (store.showButtonPage ? [.page] : [])
         return ZStack(alignment: .top) {
             VStack(spacing: 0) { ForEach(slots.prefix(c.above), id: \.self) { slot($0) } }
                 .padding(.top, CornerControls.topPadding)
@@ -102,7 +106,6 @@ struct ReaderHeader: View {
         case .settings: settingsButton()
         case .more: moreMenu(bar: [], width: btn)
         case .page: cornerPage(width: btn)
-        case .restore: restoreButton(width: btn)
         }
     }
 
@@ -295,7 +298,9 @@ struct ReaderHeader: View {
 
     private func moreMenu(bar: [HeaderAction], width: CGFloat) -> some View {
         Menu {
-            let rest = HeaderAction.allCases.filter { store.isVisible($0) && !bar.contains($0) }
+            let rest = HeaderAction.allCases.filter {
+                store.isVisible($0) && !bar.contains($0) && ($0 != .hide || canShowHeader)
+            }
             ForEach(rest) { action in
                 switch action {
                 case .theme:

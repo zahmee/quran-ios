@@ -491,6 +491,11 @@ max 4 chars; label `رقم الصفحة (١ – ٦٠٤)`; IME action Go; buttons
 Entered via the "hide" action. The page area grows (header removed). Exit: tap the show-header
 button, or Back.
 
+iOS (owner's decision, 3 Dec 2026): a turned iPhone reads in full screen only. Turning it shows
+the page in full screen whatever `headerVisible` is; there is no show-header button and More
+leaves out «إظهار رأس الصفحة». `headerVisible` keeps the choice made upright, which comes back
+when the phone is turned upright again. The iPad is unchanged.
+
 ### 7.1 Show-header button (`ShowHeaderButton`)
 - Flush to the **physical left edge** (LTR positioning), slides vertically only.
 - `floor = topInset + edgeMargin`; `maxY = max(floor, H - buttonHeight - edgeMargin)`;

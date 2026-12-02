@@ -24,40 +24,40 @@ struct CornerControlsTests {
 
     @Test func landscapeIslandPhoneStandsThemBesideTheCamera() {
         // iPhone 18 Pro: 402 pt tall, island 126 pt: 134 pt above it once the top padding is kept,
-        // three 40 pt controls; restore goes just below the island. The room is the island's 52 pt
-        // and the 8 pt margin.
+        // room for all three 40 pt controls. The room beside the page is the island's 52 pt and the
+        // 8 pt margin.
         let c = layout(sideInset: 62, screenHeight: 402, bottomGap: 18, model: "iPhone19,2")
-        #expect(c == .column(.init(leading: true, width: 60, above: 3, belowTop: 268, restore: true)))
+        #expect(c == .column(.init(leading: true, width: 60, above: 3, belowTop: 268)))
         #expect(c.pageTop == 0)
         #expect(c.inColumn)
-        // Four 32 pt controls all fit above it.
+        // There would be room for a fourth 32 pt one, but a turned iPhone has no restore.
         #expect(layout(sideInset: 62, screenHeight: 402, bottomGap: 18, button: 32, model: "iPhone19,2")
-            == .column(.init(leading: true, width: 60, above: 4, belowTop: 268, restore: true)))
+            == .column(.init(leading: true, width: 60, above: 3, belowTop: 268)))
     }
 
     @Test func columnFollowsTheCamera() {
         let c = layout(sideInset: 62, cameraLeading: false, screenHeight: 402, bottomGap: 18, model: "iPhone19,2")
-        #expect(c == .column(.init(leading: false, width: 60, above: 3, belowTop: 268, restore: true)))
+        #expect(c == .column(.init(leading: false, width: 60, above: 3, belowTop: 268)))
         // While the camera's side is not known both sides keep the safe area, and the column takes the trailing one.
         #expect(layout(sideInset: 62, cameraLeading: nil, screenHeight: 402, bottomGap: 18, model: "iPhone19,2")
-            == .column(.init(leading: false, width: 70, above: 3, belowTop: 268, restore: true)))
+            == .column(.init(leading: false, width: 70, above: 3, belowTop: 268)))
     }
 
     @Test func landscapeNotchPhoneSplitsThemAroundTheNotch() {
         // iPhone 13: 390 pt tall, notch 172 pt: 105 pt above it, two 40 pt controls; the page number
-        // and restore go below it, down to the 9 pt gap under the page.
+        // goes below it, clear of the 9 pt gap under the page.
         #expect(layout(sideInset: 47, screenHeight: 390, bottomGap: 9, model: "iPhone14,5")
-            == .column(.init(leading: true, width: 42, above: 2, belowTop: 285, restore: true)))
+            == .column(.init(leading: true, width: 42, above: 2, belowTop: 285)))
         #expect(layout(sideInset: 47, screenHeight: 390, bottomGap: 9, button: 32, model: "iPhone14,5")
-            == .column(.init(leading: true, width: 42, above: 3, belowTop: 285, restore: true)))
+            == .column(.init(leading: true, width: 42, above: 3, belowTop: 285)))
     }
 
     @Test func widestNotchOnASmallPhoneFallsBackToAStrip() {
         // 12 mini: 375 pt tall, notch 228 pt: one 40 pt control above it and one below, not three.
         #expect(layout(sideInset: 50, screenHeight: 375, bottomGap: 7, model: "iPhone13,1") == .strip(height: 44))
-        // Small buttons fit: two of 32 pt above, the page number below, and no room for restore.
+        // Small buttons fit: two of 32 pt above, the page number below.
         #expect(layout(sideInset: 50, screenHeight: 375, bottomGap: 7, button: 32, model: "iPhone13,1")
-            == .column(.init(leading: true, width: 41, above: 2, belowTop: 305.5, restore: false)))
+            == .column(.init(leading: true, width: 41, above: 2, belowTop: 305.5)))
     }
 
     @Test func roomNarrowerThanAButtonFallsBackToAStrip() {

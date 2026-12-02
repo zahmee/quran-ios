@@ -12,8 +12,9 @@ enum CornerControls: Equatable, Sendable {
     /// their own above the page.
     case strip(height: CGFloat)
 
-    /// The column beside a landscape page: settings, More, the page number and restore, in that
-    /// order, as many as fit above the camera and the rest just below it.
+    /// The column beside a landscape page: settings, More and the page number, in that order, as
+    /// many as fit above the camera and the rest just below it. A turned iPhone reads in full screen
+    /// only, so there is no restore.
     struct Column: Equatable, Sendable {
         /// Whether the column is on the leading side.
         var leading: Bool
@@ -23,8 +24,6 @@ enum CornerControls: Equatable, Sendable {
         var above: Int
         /// Where the controls below the camera start, from the screen's top edge.
         var belowTop: CGFloat
-        /// Whether restore has room. More offers it too.
-        var restore: Bool
     }
 
     /// Room the controls leave between the screen's top edge and themselves, where no inset does,
@@ -69,9 +68,7 @@ enum CornerControls: Equatable, Sendable {
             let fitBelow = Int((max(screenHeight - bottomGap - belowTop, 0) + 0.01) / button)
             let needed = showsPage ? 3 : 2
             if fitAbove > 0, fitAbove + fitBelow >= needed {
-                let restore = fitAbove + fitBelow > needed
-                return .column(Column(leading: leading, width: width, above: min(fitAbove, needed + (restore ? 1 : 0)),
-                                      belowTop: belowTop, restore: restore))
+                return .column(Column(leading: leading, width: width, above: min(fitAbove, needed), belowTop: belowTop))
             }
         }
 
