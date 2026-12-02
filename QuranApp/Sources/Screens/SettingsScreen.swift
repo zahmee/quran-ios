@@ -102,7 +102,8 @@ struct ActionRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.backward").font(.system(size: 13)).foregroundStyle(colors.onSurfaceVariant)
+                // Forward is where the row leads: left in this right-to-left layout. Backward is the back arrow.
+                Image(systemName: "chevron.forward").font(.system(size: 13)).foregroundStyle(colors.onSurfaceVariant)
             }
             .padding(.vertical, 10)
             .contentShape(Rectangle())

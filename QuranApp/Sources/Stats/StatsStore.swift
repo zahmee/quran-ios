@@ -169,14 +169,19 @@ final class StatsStore {
         reload()
     }
 
-    func insertKhatma(completedAt: Int64, startedAt: Int64, durationDays: Int, pagesRead: Int) {
-        _ = try? db?.query("INSERT INTO khatmas (completedAt, startedAt, durationDays, pagesRead) VALUES (?, ?, ?, ?)",
-                           [.int(completedAt), .int(startedAt), .i(durationDays), .i(pagesRead)])
+    /// False when the khatma was not written, so the caller keeps the progress it stands for.
+    @discardableResult
+    func insertKhatma(completedAt: Int64, startedAt: Int64, durationDays: Int, pagesRead: Int) -> Bool {
+        let ok = (try? db?.query("INSERT INTO khatmas (completedAt, startedAt, durationDays, pagesRead) VALUES (?, ?, ?, ?)",
+                                 [.int(completedAt), .int(startedAt), .i(durationDays), .i(pagesRead)])) != nil
         reload()
+        return ok
     }
 
-    func runInTransaction(_ body: (SQLiteDB) throws -> Void) {
-        try? db?.transaction(body)
+    /// False when nothing was written: the database is missing, or `body` threw and was rolled back.
+    @discardableResult
+    func runInTransaction(_ body: (SQLiteDB) throws -> Void) -> Bool {
+        (try? db?.transaction(body)) != nil
     }
 
     func deleteAllSessions() {

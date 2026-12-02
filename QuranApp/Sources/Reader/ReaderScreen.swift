@@ -206,11 +206,12 @@ struct ReaderScreen: View {
     }
     @State private var resize = PendingResize()
 
-    @ViewBuilder
-    private func pager(fill: Bool) -> some View {
+    /// Every page of the mushaf, each the size of the pager. `top` and `bottom` are kept clear
+    /// inside each page, for a pager whose scroll view is taller than the room the page shows in.
+    private func pages(fill: Bool, top: CGFloat = 0, bottom: CGFloat = 0) -> some View {
         let colorIndex = store.bookmarkColorIndex
         let noteKeys = model.notes.ayahKeys
-        let pages = ForEach(1...QuranData.pageCount, id: \.self) { page in
+        return ForEach(1...QuranData.pageCount, id: \.self) { page in
             MushafPageView(
                 page: page,
                 markers: model.data?.markers(onPage: page) ?? [],
@@ -228,6 +229,8 @@ struct ReaderScreen: View {
                 model.selected = marker
                 model.selectedScreenRect = rect
             }
+            .padding(.top, top)
+            .padding(.bottom, bottom)
             // Each page takes its size from the scroll view itself. Paging steps by the scroll view's
             // own size, and that can be a pixel off the size measured around it (386⅓ pt against
             // 386 pt after a change of appearance): sized from outside, the pixel added up page after
@@ -235,11 +238,28 @@ struct ReaderScreen: View {
             .containerRelativeFrame([.horizontal, .vertical])
             .clipped()
         }
+    }
+
+    @ViewBuilder
+    private func pager(fill: Bool) -> some View {
         Group {
             if store.verticalPaging {
-                ScrollView(.vertical) { LazyVStack(spacing: 0) { pages }.scrollTargetLayout() }
+                // Left to itself, a vertical scroll view reaches past its frame into the safe area
+                // above and below, and takes that reach as a content inset that arrives after the
+                // first layout: the pages changed height under the pager, and it rested half a page
+                // off until the first swipe. So the reach is taken openly from the start. Each page
+                // keeps that much clear, to show where it did, and the pager is clipped to its own
+                // room so a passing page does not show in the reach.
+                GeometryReader { room in
+                    let reach = room.safeAreaInsets
+                    ScrollView(.vertical) {
+                        LazyVStack(spacing: 0) { pages(fill: fill, top: reach.top, bottom: reach.bottom) }.scrollTargetLayout()
+                    }
+                    .ignoresSafeArea(.container, edges: .vertical)
+                    .clipped()
+                }
             } else {
-                ScrollView(.horizontal) { LazyHStack(spacing: 0) { pages }.scrollTargetLayout() }
+                ScrollView(.horizontal) { LazyHStack(spacing: 0) { pages(fill: fill) }.scrollTargetLayout() }
             }
         }
         .scrollTargetBehavior(.paging)

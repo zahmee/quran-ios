@@ -11,6 +11,7 @@ struct RecitationSettingsTab: View {
     @State private var showPicker = false
     @State private var showSurahPicker = false
     @State private var confirmDeleteReciter: Int?
+    @State private var confirmDeleteItem: RecitationDownloads.Item?
     @State private var openReciters: Set<Int> = []
     @Environment(\.appColors) private var colors
 
@@ -120,6 +121,13 @@ struct RecitationSettingsTab: View {
             let id = confirmDeleteReciter ?? 0
             Text("تُحذف كل السور المنزّلة بصوت \(rec.reciterNames[id] ?? "هذا القارئ") من الجهاز.")
         }
+        .alert("حذف السورة؟", isPresented: Binding(get: { confirmDeleteItem != nil }, set: { if !$0 { confirmDeleteItem = nil } }),
+               presenting: confirmDeleteItem) { item in
+            Button("حذف", role: .destructive) { downloads.remove(item) }
+            Button("إلغاء", role: .cancel) {}
+        } message: { item in
+            Text("تُحذف سورة \(model.data?.surahName(item.surah) ?? "") بصوت \(rec.reciterNames[item.reciterId] ?? "هذا القارئ") من الجهاز، ويمكنك تنزيلها مرة أخرى.")
+        }
     }
 
     private func downloadRow(_ item: RecitationDownloads.Item) -> some View {
@@ -136,8 +144,12 @@ struct RecitationSettingsTab: View {
                     Text("تعذّر التنزيل").font(AppFont.bodySmall).foregroundStyle(colors.error)
                     Button("إعادة التنزيل") { downloads.retry(item) }.font(AppFont.ui(12))
                 }
-                Button { downloads.remove(item) } label: { Image(systemName: "xmark.circle").foregroundStyle(colors.onSurfaceVariant) }
-                    .accessibilityLabel("حذف السورة")
+                // A finished download is the reader's file, so removing it asks first; one still on
+                // its way is only cancelled.
+                Button { if item.status == .done { confirmDeleteItem = item } else { downloads.remove(item) } } label: {
+                    Image(systemName: "xmark.circle").foregroundStyle(colors.onSurfaceVariant)
+                }
+                .accessibilityLabel(item.status == .done ? "حذف السورة" : "إلغاء التنزيل")
             }
             if item.status == .downloading, item.percent >= 0 {
                 ProgressView(value: Double(item.percent), total: 100).tint(colors.primary)
@@ -179,7 +191,7 @@ struct SurahDownloadPicker: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("\(Arabic.digits(s.number)). سورة \(s.nameAr)").foregroundStyle(colors.onSurface)
-                                    Text(item?.status == .done ? "منزّلة • \(ByteSize.format(downloads.size(item!)))" : "\(Arabic.digits(s.ayahCount)) آية")
+                                    Text(item?.status == .done ? "منزّلة • \(ByteSize.format(downloads.size(item!)))" : ArabicText.ayahs(s.ayahCount))
                                         .font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)
                                 }
                                 Spacer()

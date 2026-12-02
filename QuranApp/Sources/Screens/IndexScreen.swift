@@ -41,7 +41,7 @@ struct IndexScreen: View {
         return ScrollViewReader { proxy in
             List(data.surahs) { s in
                 IndexRow(
-                    title: "\(Arabic.digits(s.number)).  سورة \(s.nameAr) (\(Arabic.digits(s.ayahCount)) آية)",
+                    title: "\(Arabic.digits(s.number)).  سورة \(s.nameAr) (\(ArabicText.ayahs(s.ayahCount)))",
                     meta: "صفحة \(Arabic.digits(s.firstPage))",
                     selected: s.number - 1 == current,
                     info: { model.surahCardFor = s.number },
@@ -60,7 +60,7 @@ struct IndexScreen: View {
         return ScrollViewReader { proxy in
             List(data.juzs) { j in
                 IndexRow(
-                    title: "الجزء \(Arabic.digits(j.number)) (\(Arabic.digits(j.ayahCount)) آية)",
+                    title: "الجزء \(Arabic.digits(j.number)) (\(ArabicText.ayahs(j.ayahCount)))",
                     meta: "صفحة \(Arabic.digits(j.firstPage))",
                     selected: j.number - 1 == current
                 ) { go(j.firstPage) }

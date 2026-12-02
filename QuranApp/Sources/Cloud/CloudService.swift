@@ -404,12 +404,34 @@ final class CloudService {
         // On the main queue: the handler is main-actor code, and the system would otherwise call it
         // from a background queue (a Swift 6 isolation crash on the first daily backup).
         BGTaskScheduler.shared.register(forTaskWithIdentifier: taskId, using: .main) { task in
-            nonisolated(unsafe) let task = task
+            let report = BackgroundReport(task)
+            // The system gives a refresh task well under a minute and an upload can take longer.
+            // When the time runs out the task is reported at once, as the system asks; whatever
+            // of the upload is left carries on until the app is suspended.
+            task.expirationHandler = { report.finish(false) }
             Task { @MainActor in
-                let ok = await CloudService.shared?.runAutoBackup() ?? true
+                // Tomorrow's run first, so the chain holds even if this one is cut short.
                 CloudService.shared?.scheduleBackup(after: 24 * 3600)
-                task.setTaskCompleted(success: ok)
+                let ok = await CloudService.shared?.runAutoBackup() ?? true
+                report.finish(ok)
             }
+        }
+    }
+
+    /// Reports a background task's result once: when the work ends, or when the system says the
+    /// time is up, whichever comes first.
+    private final class BackgroundReport: @unchecked Sendable {
+        private let lock = NSLock()
+        private var task: BGTask?
+
+        init(_ task: BGTask) { self.task = task }
+
+        func finish(_ ok: Bool) {
+            lock.lock()
+            let pending = task
+            task = nil
+            lock.unlock()
+            pending?.setTaskCompleted(success: ok)
         }
     }
 

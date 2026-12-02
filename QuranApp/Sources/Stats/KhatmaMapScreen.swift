@@ -44,12 +44,12 @@ struct KhatmaMapScreen: View {
             }
             .frame(height: 10)
             HStack(spacing: 10) {
-                Metric(label: "مقروءة", value: "\(Arabic.digits(readCount)) صفحة")
-                Metric(label: "زرتها فقط", value: "\(Arabic.digits(visitedCount - readCount)) صفحة")
-                Metric(label: "المتبقي", value: "\(Arabic.digits(total - visitedCount)) صفحة")
+                Metric(label: "مقروءة", value: ArabicText.pages(readCount))
+                Metric(label: "زرتها فقط", value: ArabicText.pages(visitedCount - readCount))
+                Metric(label: "المتبقي", value: ArabicText.pages(total - visitedCount))
             }
             .padding(.top, 12)
-            Text("من أصل \(Arabic.digits(total)) صفحة في المصحف").font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant).padding(.top, 6)
+            Text("من أصل \(ArabicText.pages(total)) في المصحف").font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant).padding(.top, 6)
         }
     }
 
@@ -100,7 +100,7 @@ struct KhatmaMapScreen: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("الجزء \(Arabic.digits(juz))").font(AppFont.ui(15, .semibold)).foregroundStyle(colors.onSurface)
-                        Text("صفحات \(Arabic.digits(range.lowerBound))-\(Arabic.digits(range.upperBound)) | \(Arabic.digits(range.count)) صفحة")
+                        Text("صفحات \(Arabic.digits(range.lowerBound))-\(Arabic.digits(range.upperBound)) | \(ArabicText.pages(range.count))")
                             .font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)
                     }
                     Spacer()

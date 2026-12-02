@@ -36,24 +36,31 @@ enum ArabicDates {
 
     static func time(_ ms: Int64) -> String { Arabic.clock(date(ms)) }
 
-    /// «أقل من دقيقة» / «{m} دقيقة» / «{h} ساعة» / «{h} ساعة و {m} دقيقة».
+    /// «أقل من دقيقة» / «٥ دقائق» / «ساعتان» / «ساعة و٣٠ دقيقة»: each noun agrees with its number.
     static func duration(_ ms: Int64) -> String {
         let minutes = Int(ms / 60_000)
         if minutes < 1 { return "أقل من دقيقة" }
         let h = minutes / 60, m = minutes % 60
-        if h == 0 { return "\(Arabic.digits(m)) دقيقة" }
-        if m == 0 { return "\(Arabic.digits(h)) ساعة" }
-        return "\(Arabic.digits(h)) ساعة و \(Arabic.digits(m)) دقيقة"
+        if h == 0 { return ArabicText.minutes(m) }
+        if m == 0 { return ArabicText.hours(h) }
+        return "\(ArabicText.hours(h, bare: true)) و\(ArabicText.minutes(m, bare: true))"
     }
 
-    static func elapsedDays(_ days: Int) -> String {
-        switch days {
-        case ...0: "أقل من يوم"
-        case 1: "يوم واحد"
-        case 2: "يومان"
-        case 3...10: "\(Arabic.digits(days)) أيام"
-        default: "\(Arabic.digits(days)) يوماً"
+    /// `oblique` is the dual after a preposition: «منذ يومين», against «يومان» on its own.
+    static func elapsedDays(_ days: Int, oblique: Bool = false) -> String {
+        switch (days, days % 100) {
+        case (...0, _): "أقل من يوم"
+        case (1, _): "يوم واحد"
+        case (2, _): oblique ? "يومين" : "يومان"
+        case (_, 3...10): "\(Arabic.digits(days)) أيام"
+        case (_, 11...99): "\(Arabic.digits(days)) يوماً"
+        default: "\(Arabic.digits(days)) يوم"
         }
+    }
+
+    /// Days read in a row. Said as a length after a label, so every count reads right, one included.
+    static func streak(_ days: Int) -> String {
+        "القراءة المتتالية: " + (days > 0 ? elapsedDays(days) : "لم تبدأ بعد")
     }
 }
 
@@ -142,6 +149,8 @@ struct FullStats {
     }
 
     static func formatPace(_ p: Double) -> String {
-        p >= 1 ? "\(Arabic.digits(Int(p.rounded()))) صفحة في الدقيقة" : "صفحة كل \(Arabic.digits(Int((1 / p).rounded()))) دقيقة"
+        if p >= 1 { return "\(ArabicText.pages(Int(p.rounded()))) في الدقيقة" }
+        let n = Int((1 / p).rounded())
+        return "صفحة كل " + (n <= 1 ? "دقيقة" : n == 2 ? "دقيقتين" : ArabicText.minutes(n))
     }
 }

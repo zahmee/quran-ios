@@ -58,6 +58,38 @@ struct ReadingPalette: Identifiable, Hashable, Sendable {
     }
 }
 
+// MARK: - Contrast
+
+/// WCAG 2 contrast between colours given as sRGB components (0…1).
+enum Contrast {
+    /// What body text needs against its background.
+    static let text = 4.5
+
+    static func luminance(_ c: [Double]) -> Double {
+        func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(c[0]) + 0.7152 * linear(c[1]) + 0.0722 * linear(c[2])
+    }
+
+    static func ratio(_ a: [Double], _ b: [Double]) -> Double {
+        let la = luminance(a), lb = luminance(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    /// `colour` moved toward `ink` only as far as it takes to reach `minimum` on every one of
+    /// `backgrounds`; unchanged when it already does.
+    static func legible(_ colour: [Double], toward ink: [Double], on backgrounds: [[Double]], minimum: Double = text) -> [Double] {
+        func mixed(_ share: Double) -> [Double] { (0..<3).map { colour[$0] + share * (ink[$0] - colour[$0]) } }
+        func reads(_ c: [Double]) -> Bool { backgrounds.allSatisfy { ratio(c, $0) >= minimum } }
+        if reads(colour) { return colour }
+        var low = 0.0, high = 1.0
+        for _ in 0..<12 {
+            let mid = (low + high) / 2
+            if reads(mixed(mid)) { high = mid } else { low = mid }
+        }
+        return mixed(high)
+    }
+}
+
 // MARK: - App chrome colours (spec 01 §14.3–14.4)
 
 struct AppColors: Sendable {
@@ -81,37 +113,59 @@ struct AppColors: Sendable {
     var inverseSurface: Color
     var inverseOnSurface: Color
     let isDark: Bool
+    /// The ink and every background text sits on, as numbers: what contrast is measured against.
+    var ground = Ground(ink: [0, 0, 0], backgrounds: [])
+
+    struct Ground: Sendable {
+        let ink: [Double]
+        let backgrounds: [[Double]]
+    }
 
     var quiet: Color { onSurface.opacity(0.68) }
 
+    /// A fixed colour used for words (a status tint, say): kept where it already reads in this
+    /// theme, and otherwise moved toward the ink until it does.
+    func legible(_ hex: UInt32) -> Color {
+        Self.color(Contrast.legible(ReadingPalette.components(hex), toward: ground.ink, on: ground.backgrounds))
+    }
+
+    private static func color(_ c: [Double]) -> Color { Color(.sRGB, red: c[0], green: c[1], blue: c[2]) }
+
     static func `for`(_ palette: ReadingPalette) -> AppColors {
         var c = palette.dark ? baseDark : baseLight
-        guard palette.tintsChrome else { return c }
-        let tint: (UInt32) -> Color = { hex in tintNeutral(hex, palette: palette) }
         let base = palette.dark ? BaseHex.dark : BaseHex.light
-        c.background = tint(base.background)
-        c.onBackground = tint(base.onSurface)
-        c.surface = tint(base.surface)
-        c.onSurface = tint(base.onSurface)
-        c.surfaceVariant = tint(base.surfaceVariant)
-        c.onSurfaceVariant = tint(base.onSurfaceVariant)
-        c.outline = tint(base.outline)
-        c.outlineVariant = tint(base.outlineVariant)
-        c.surfaceContainer = tint(base.surfaceContainer)
-        c.surfaceContainerHigh = tint(base.surfaceContainerHigh)
-        c.inverseSurface = tint(base.inverseSurface)
-        c.inverseOnSurface = tint(base.inverseOnSurface)
+        let rgb: (UInt32) -> [Double] = { hex in
+            palette.tintsChrome ? tintNeutral(hex, palette: palette) : ReadingPalette.components(hex)
+        }
+        if palette.tintsChrome {
+            c.background = color(rgb(base.background))
+            c.onBackground = color(rgb(base.onSurface))
+            c.surface = color(rgb(base.surface))
+            c.onSurface = color(rgb(base.onSurface))
+            c.surfaceVariant = color(rgb(base.surfaceVariant))
+            c.outline = color(rgb(base.outline))
+            c.outlineVariant = color(rgb(base.outlineVariant))
+            c.surfaceContainer = color(rgb(base.surfaceContainer))
+            c.surfaceContainerHigh = color(rgb(base.surfaceContainerHigh))
+            c.inverseSurface = color(rgb(base.inverseSurface))
+            c.inverseOnSurface = color(rgb(base.inverseOnSurface))
+        }
+        c.ground = Ground(ink: rgb(base.onSurface),
+                          backgrounds: [base.background, base.surface, base.surfaceVariant, base.surfaceContainer,
+                                        base.surfaceContainerHigh].map(rgb))
+        // Secondary text, most of it small. The tinted grey came out at 2.9 to 3.5 to 1 on «ورقي» and
+        // «أخضر هادئ», whose inks are lighter than black.
+        c.onSurfaceVariant = color(Contrast.legible(rgb(base.onSurfaceVariant), toward: c.ground.ink, on: c.ground.backgrounds))
         return c
     }
 
     /// Maps a neutral colour onto the palette's paper↔ink ramp by its luminance.
-    private static func tintNeutral(_ hex: UInt32, palette: ReadingPalette) -> Color {
+    private static func tintNeutral(_ hex: UInt32, palette: ReadingPalette) -> [Double] {
         let c = ReadingPalette.components(hex)
         let l = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
         let lo = ReadingPalette.components(palette.dark ? palette.paperHex : palette.inkHex)
         let hi = ReadingPalette.components(palette.dark ? palette.inkHex : palette.paperHex)
-        let out = (0..<3).map { lo[$0] + l * (hi[$0] - lo[$0]) }
-        return Color(.sRGB, red: out[0], green: out[1], blue: out[2])
+        return (0..<3).map { lo[$0] + l * (hi[$0] - lo[$0]) }
     }
 
     private struct BaseHex {
@@ -162,8 +216,10 @@ enum Brand {
     static let note = Color(hex: 0x8D6E63)
     static let ayahSelection = Color(hex: 0x276F54)
     static let statusRed = Color(hex: 0xE53935)
-    static let statusGreen = Color(hex: 0x2E9E45)
-    static let statusGold = Color(hex: 0xC28A16)
+    static let statusGreenHex: UInt32 = 0x2E9E45
+    static let statusGoldHex: UInt32 = 0xC28A16
+    static let statusGreen = Color(hex: statusGreenHex)
+    static let statusGold = Color(hex: statusGoldHex)
     static let statusBlue = Color(hex: 0x2F6FE4)
     static let searchFlash = Color(hex: 0xF4511E)
 

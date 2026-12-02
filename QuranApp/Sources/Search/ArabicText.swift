@@ -118,4 +118,21 @@ enum ArabicText {
     static func surahs(_ n: Int) -> String { count(n, one: "سورة واحدة", two: "سورتان", few: "سور", many: "سورة", mod100: false) }
     static func places(_ n: Int) -> String { count(n, one: "موضع واحد", two: "موضعان", few: "مواضع", many: "موضعًا") }
     static func forms(_ n: Int) -> String { count(n, one: "صيغة واحدة", two: "صيغتين", few: "صيغ", many: "صيغة") }
+
+    /// `oblique` is the dual after a verb or a preposition: «اقرأ صفحتين», against «تبقى صفحتان».
+    static func pages(_ n: Int, oblique: Bool = false) -> String {
+        count(n, one: "صفحة واحدة", two: oblique ? "صفحتين" : "صفحتان", few: "صفحات", many: "صفحة")
+    }
+
+    static func sessions(_ n: Int) -> String { count(n, one: "جلسة واحدة", two: "جلستان", few: "جلسات", many: "جلسة") }
+    static func notes(_ n: Int) -> String { count(n, one: "ملاحظة واحدة", two: "ملاحظتان", few: "ملاحظات", many: "ملاحظة") }
+
+    /// `bare` drops «واحدة», for a part of a longer phrase: «ساعة و٥ دقائق».
+    static func minutes(_ n: Int, bare: Bool = false) -> String {
+        count(n, one: bare ? "دقيقة" : "دقيقة واحدة", two: "دقيقتان", few: "دقائق", many: "دقيقة")
+    }
+
+    static func hours(_ n: Int, bare: Bool = false) -> String {
+        count(n, one: bare ? "ساعة" : "ساعة واحدة", two: "ساعتان", few: "ساعات", many: "ساعة")
+    }
 }

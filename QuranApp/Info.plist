@@ -32,7 +32,7 @@
 		<string>noto_naskh_arabic_bold.ttf</string>
 	</array>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>لحفظ صور الآيات والصفحات التي تشاركها في معرض الصور.</string>
+	<string>لحفظ ما تشاركه من صور الآيات والصفحات ومقاطع الفيديو في مكتبة الصور.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

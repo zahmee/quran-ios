@@ -233,14 +233,21 @@ final class ReaderModel {
         store.bookmarks[0].verseKey.flatMap { data?.byKey[$0]?.page }
     }
 
-    func completeKhatma() {
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    /// Records the khatma and starts the next. False when it could not be recorded: the progress
+    /// it stands for is then kept, not cleared.
+    @discardableResult
+    func completeKhatma() -> Bool {
         let now = Self.nowMs
         let started = store.khatmaStartedAt
-        stats.insertKhatma(completedAt: now, startedAt: started, durationDays: Int((now - started) / 86_400_000),
-                           pagesRead: QuranData.pageCount)
+        guard stats.insertKhatma(completedAt: now, startedAt: started, durationDays: Int((now - started) / 86_400_000),
+                                 pagesRead: QuranData.pageCount) else {
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            return false
+        }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
         resetCycle(now: now)
         cloud.requestPush()
+        return true
     }
 
     func resetCycle(now: Int64 = nowMs) {

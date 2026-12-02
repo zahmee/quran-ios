@@ -31,8 +31,10 @@ final class NotesStore {
         reload()
     }
 
-    func runInTransaction(_ body: (SQLiteDB) throws -> Void) {
-        try? db?.transaction(body)
+    /// False when nothing was written: the database is missing, or `body` threw and was rolled back.
+    @discardableResult
+    func runInTransaction(_ body: (SQLiteDB) throws -> Void) -> Bool {
+        (try? db?.transaction(body)) != nil
     }
 
     func reloadAll() { reload() }
@@ -54,20 +56,36 @@ final class NotesStore {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Empty text deletes; otherwise upsert keeping the original creation time.
-    func save(surah: Int, ayah: Int, text: String) {
+    /// Empty text deletes; otherwise upsert keeping the original creation time. False when the
+    /// database did not take the write.
+    @discardableResult
+    func save(surah: Int, ayah: Int, text: String) -> Bool {
         let clean = Self.clean(text)
-        guard !clean.isEmpty else { delete(surah: surah, ayah: ayah); return }
+        guard !clean.isEmpty else { return delete(surah: surah, ayah: ayah) }
         let now = Int64(Date.now.timeIntervalSince1970 * 1000)
         let created = note(surah: surah, ayah: ayah)?.createdAt ?? now
-        _ = try? db?.query("INSERT OR REPLACE INTO notes (surah, ayah, text, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)",
-                           [.i(surah), .i(ayah), .s(clean), .int(created), .int(now)])
-        reload()
+        return write(Note(surah: surah, ayah: ayah, text: clean, createdAt: created, updatedAt: now))
     }
 
-    func delete(surah: Int, ayah: Int) {
-        _ = try? db?.query("DELETE FROM notes WHERE surah = ? AND ayah = ?", [.i(surah), .i(ayah)])
+    /// Puts a place back as it was: the note with its own times, or no note.
+    @discardableResult
+    func restore(_ note: Note?, surah: Int, ayah: Int) -> Bool {
+        guard let note else { return delete(surah: surah, ayah: ayah) }
+        return write(note)
+    }
+
+    private func write(_ n: Note) -> Bool {
+        let ok = (try? db?.query("INSERT OR REPLACE INTO notes (surah, ayah, text, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)",
+                                 [.i(n.surah), .i(n.ayah), .s(n.text), .int(n.createdAt), .int(n.updatedAt)])) != nil
         reload()
+        return ok
+    }
+
+    @discardableResult
+    func delete(surah: Int, ayah: Int) -> Bool {
+        let ok = (try? db?.query("DELETE FROM notes WHERE surah = ? AND ayah = ?", [.i(surah), .i(ayah)])) != nil
+        reload()
+        return ok
     }
 
     /// Ayah keys with a note, for the page marks.

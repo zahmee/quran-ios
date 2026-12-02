@@ -112,7 +112,7 @@ struct ExplanationSheet: View {
         let i = pages.firstIndex(of: model.source) ?? 0
         return HStack(spacing: 0) {
             if pages.count > 1 {
-                arrow("chevron.forward", enabled: i > 0, label: "المصدر السابق") { model.source = pages[i - 1] }
+                arrow("chevron.backward", enabled: i > 0, label: "المصدر السابق") { model.source = pages[i - 1] }
             }
             Menu {
                 let all = ExplanationSource.allCases.map(SourceRef.builtIn)
@@ -153,7 +153,7 @@ struct ExplanationSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 48)
             }
             if pages.count > 1 {
-                arrow("chevron.backward", enabled: i < pages.count - 1, label: "المصدر التالي") { model.source = pages[i + 1] }
+                arrow("chevron.forward", enabled: i < pages.count - 1, label: "المصدر التالي") { model.source = pages[i + 1] }
             }
         }
         .background(colors.surfaceVariant.opacity(0.6), in: RoundedRectangle(cornerRadius: 16))
@@ -347,12 +347,14 @@ struct ExplanationSheet: View {
 
     /// Previous sits on the right and next on the left (the reader is right to left), each in its
     /// own framed button with an arrow pointing outward: gold for back, green for forward, so the
-    /// two directions never look alike.
+    /// two directions never look alike. The frame keeps the bright tint; the words and the arrow
+    /// take a shade of it that reads in the theme (the bright one is 2.2 to 3.4 to 1 on light paper).
     private func stepButton(_ caption: String, _ target: AyahMarker, alignment: HorizontalAlignment) -> some View {
         let forward = alignment == .trailing
         let tint = forward ? Brand.statusGreen : Brand.statusGold
+        let words = colors.legible(forward ? Brand.statusGreenHex : Brand.statusGoldHex)
         let arrow = Image(systemName: forward ? "chevron.left" : "chevron.right")
-            .font(.system(size: 15, weight: .bold)).foregroundStyle(tint)
+            .font(.system(size: 15, weight: .bold)).foregroundStyle(words)
         return Button {
             model.show(target)
             reader.selected = target
@@ -364,7 +366,7 @@ struct ExplanationSheet: View {
                     Text(caption).font(AppFont.labelSmall).foregroundStyle(colors.onSurfaceVariant)
                     Text(target.surahNumber == m.surahNumber ? "الآية \(Arabic.digits(target.ayahNumber))"
                          : "\(target.surahNameAr) \(Arabic.digits(target.ayahNumber))")
-                        .font(AppFont.ui(14, .semibold)).foregroundStyle(tint)
+                        .font(AppFont.ui(14, .semibold)).foregroundStyle(words)
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
                 if forward { arrow }

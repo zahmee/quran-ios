@@ -37,9 +37,10 @@ struct TafsirLibraryScreen: View {
         .alert("التنزيل ببيانات الجوال؟", isPresented: Binding(get: { askCellular != nil }, set: { if !$0 { askCellular = nil } }),
                presenting: askCellular) { pack in
             Button("نزّل الآن") { store.download(pack, allowExpensive: true) }
-            Button("انتظر الواي فاي", role: .cancel) { store.download(pack, allowExpensive: false) }
+            Button("انتظر الواي فاي") { store.download(pack, allowExpensive: false) }
+            Button("إلغاء", role: .cancel) {}
         } message: { pack in
-            Text("أنت متصل ببيانات الجوال، وحجم \(pack.title) \(ByteSize.format(pack.compressedBytes)). يمكنك تنزيله الآن، أو تركه ينتظر شبكة واي فاي.")
+            Text("أنت متصل ببيانات الجوال، وحجم \(pack.title) \(ByteSize.format(pack.compressedBytes)). يمكنك تنزيله الآن، أو تركه في الانتظار حتى تتصل بشبكة واي فاي.")
         }
         .alert(confirmTitle, isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
             Button("حذف", role: .destructive) { if let id = confirmDelete { store.delete(id) } }

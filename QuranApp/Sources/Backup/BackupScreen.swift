@@ -148,7 +148,12 @@ struct BackupScreen: View {
     private func restore(display: Bool) {
         guard let p = pending else { return }
         pending = nil
-        model.restore(p, takeDisplaySettings: display)
+        guard model.restore(p, takeDisplaySettings: display) else {
+            let failed: (String, Bool) = ("تعذّر حفظ النسخة المستعادة على الجهاز. بياناتك الحالية لم تُحذف؛ حاول مرة أخرى.", true)
+            if pendingFromCloud { cloudMessage = failed } else { message = failed }
+            pendingFromCloud = false
+            return
+        }
         let done: (String, Bool) = ("اكتملت الاستعادة من نسخة \(Arabic.digits(Self.shown.string(from: Date(timeIntervalSince1970: Double(p.createdAt) / 1000)))) (\(p.deviceName)).", false)
         if pendingFromCloud { cloudMessage = done } else { message = done }
         pendingFromCloud = false

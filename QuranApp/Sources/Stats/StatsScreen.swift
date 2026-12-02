@@ -63,7 +63,7 @@ struct Metric: View {
     }
 }
 
-private func pages(_ n: Int) -> String { "\(Arabic.digits(n)) صفحة" }
+private func pages(_ n: Int, oblique: Bool = false) -> String { ArabicText.pages(n, oblique: oblique) }
 
 // MARK: - ملخص
 
@@ -72,6 +72,7 @@ private struct SummaryTab: View {
     let stats: FullStats
     @State private var confirmComplete = false
     @State private var confirmRestart = false
+    @State private var khatmaNotSaved = false
     @State private var period = 0
     @State private var wirdMinutes = 10
     @Environment(\.appColors) private var colors
@@ -99,7 +100,7 @@ private struct SummaryTab: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("الختمة الحالية").font(AppFont.ui(14, .semibold)).foregroundStyle(colors.onSurface)
                 Text("بدأت \(ArabicDates.hijri(store.khatmaStartedAt))").font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)
-                Text("منذ \(ArabicDates.elapsedDays(days))").font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)
+                Text("منذ \(ArabicDates.elapsedDays(days, oblique: true))").font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)
             }
             HStack(spacing: 10) {
                 TonalButton(title: "أتممت الختمة", symbol: "checkmark.seal") { confirmComplete = true }
@@ -126,11 +127,16 @@ private struct SummaryTab: View {
             }
         }
         .alert("تسجيل ختمة", isPresented: $confirmComplete) {
-            Button("حفظ الختمة") { model.completeKhatma() }
+            Button("حفظ الختمة") { khatmaNotSaved = !model.completeKhatma() }
             Button("إلغاء", role: .cancel) {}
         } message: {
             let now = ReaderModel.nowMs
             Text("سيُسجَّل إتمام الختمة بتاريخ اليوم:\n\(ArabicDates.hijri(now))\n\(ArabicDates.gregorian(now))\n\nثم تبدأ ختمة جديدة تلقائياً من الصفحة ١. سجل الجلسات لا يتأثر.")
+        }
+        .alert("تعذّر حفظ الختمة", isPresented: $khatmaNotSaved) {
+            Button("حسناً", role: .cancel) {}
+        } message: {
+            Text("لم تُسجَّل الختمة على الجهاز، فبقي تقدّمك كما هو. حاول مرة أخرى.")
         }
         .alert("بدء ختمة جديدة", isPresented: $confirmRestart) {
             Button("بدء جديدة", role: .destructive) { model.resetCycle() }
@@ -171,7 +177,7 @@ private struct SummaryTab: View {
             }
             let count = max(1, Int((stats.pagesPerMinute * Double(wirdMinutes)).rounded()))
             let from = model.currentPage, to = min(from + count - 1, QuranData.pageCount)
-            Text("اقرأ \(pages(count))").font(AppFont.ui(18, .bold)).foregroundStyle(colors.primary).padding(.top, 10)
+            Text("اقرأ \(pages(count, oblique: true))").font(AppFont.ui(18, .bold)).foregroundStyle(colors.primary).padding(.top, 10)
             Text("من صفحة \(Arabic.digits(from)) إلى صفحة \(Arabic.digits(to))").font(AppFont.bodyMedium)
             Text(stats.paceFromData ? "حسب سرعتك الحالية: \(FullStats.formatPace(stats.pagesPerMinute))" : "تقدير مبدئي يتحسن مع القراءة")
                 .font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)
@@ -183,7 +189,7 @@ private struct SummaryTab: View {
                 Metric(label: "الشهر", value: Arabic.digits(stats.monthPages))
                 Metric(label: "السنة", value: Arabic.digits(stats.yearPages))
             }
-            Text("\(Arabic.digits(stats.streak)) \(stats.streak == 1 ? "يوم" : "أيام") متتالية")
+            Text(ArabicDates.streak(stats.streak))
                 .font(AppFont.ui(14, .semibold)).foregroundStyle(colors.primary).padding(.top, 8)
             Text("أيام نشطة هذا الأسبوع: \(Arabic.digits(stats.weekActiveDays)) من ٧").font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)
         }
@@ -203,7 +209,7 @@ private struct SummaryTab: View {
         let diff = stats.todayPages - stats.weekAvgPages
         if stats.weekAvgPages == 0 && stats.todayPages > 0 { return "بداية طيبة لهذا الأسبوع" }
         if stats.todayPages == 0 { return "لم تسجل قراءة اليوم بعد" }
-        if diff > 0 { return "أعلى من معدلك الأسبوعي بـ \(pages(diff))" }
+        if diff > 0 { return "أعلى من معدلك الأسبوعي بمقدار \(pages(diff, oblique: true))" }
         if diff == 0 { return "على مستوى معدلك الأسبوعي" }
         return "تبقى \(pages(-diff)) لبلوغ المعدل"
     }
@@ -287,7 +293,8 @@ private struct CalendarTab: View {
         return VStack(spacing: 14) {
             MushafPanel {
                 HStack {
-                    Button { monthOffset -= 1; selectedDay = nil } label: { Image(systemName: "chevron.forward") }
+                    // Each arrow points away from the month name: back is right in this right-to-left layout.
+                    Button { monthOffset -= 1; selectedDay = nil } label: { Image(systemName: "chevron.backward") }
                         .accessibilityLabel("الشهر السابق")
                     Spacer()
                     VStack(spacing: 2) {
@@ -296,7 +303,7 @@ private struct CalendarTab: View {
                             .foregroundStyle(colors.onSurfaceVariant)
                     }
                     Spacer()
-                    Button { monthOffset += 1; selectedDay = nil } label: { Image(systemName: "chevron.backward") }
+                    Button { monthOffset += 1; selectedDay = nil } label: { Image(systemName: "chevron.forward") }
                         .disabled(monthOffset >= 0)
                         .accessibilityLabel("الشهر التالي")
                 }
@@ -337,10 +344,10 @@ private struct CalendarTab: View {
             }
             if let d = selectedDay {
                 MushafPanel {
-                    let e = byDay[d]
-                    Text("\(Arabic.digits(e?.list.count ?? 0)) جلسة • \(pages(e?.pages ?? 0)) • \(ArabicDates.duration(e?.ms ?? 0))")
-                        .font(AppFont.ui(14, .semibold))
-                    if let list = e?.list, !list.isEmpty {
+                    if let e = byDay[d], !e.list.isEmpty {
+                        let list = e.list
+                        Text("\(ArabicText.sessions(list.count)) • \(pages(e.pages)) • \(ArabicDates.duration(e.ms))")
+                            .font(AppFont.ui(14, .semibold))
                         ForEach(list.sorted { $0.startedAt < $1.startedAt }) { s in
                             HStack {
                                 Text("الساعة \(ArabicDates.time(s.startedAt))").font(AppFont.bodyMedium)
@@ -351,7 +358,7 @@ private struct CalendarTab: View {
                             .padding(.top, 6)
                         }
                     } else {
-                        Text("لا جلسات في هذا اليوم.").font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant).padding(.top, 4)
+                        Text("لا جلسات في هذا اليوم.").font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)
                     }
                 }
             } else {
@@ -397,7 +404,7 @@ private struct HistoryTab: View {
                             HStack {
                                 Text(ArabicDates.gregorian(Int64(day.timeIntervalSince1970 * 1000))).font(AppFont.ui(14, .medium))
                                 Spacer()
-                                Text("\(Arabic.digits(dl.count)) جلسة").font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)
+                                Text(ArabicText.sessions(dl.count)).font(AppFont.bodySmall).foregroundStyle(colors.onSurfaceVariant)
                                 Image(systemName: openDays.contains(day) ? "chevron.up" : "chevron.down").font(.system(size: 11))
                             }
                             .contentShape(Rectangle())

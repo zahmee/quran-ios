@@ -17,7 +17,8 @@ struct NoteTarget: Identifiable, Hashable {
     }
 }
 
-/// Note editor (spec 02 §8). Dismissing by swipe saves when the text changed; «إلغاء» discards.
+/// Note editor (spec 02 §8). Swiping the sheet away keeps what was typed; «إلغاء» goes back to the
+/// note as it was when the editor opened, and asks first when that loses typing.
 struct NoteEditor: View {
     let target: NoteTarget
     let store: NotesStore
@@ -25,34 +26,59 @@ struct NoteEditor: View {
 
     @Environment(\.appColors) private var colors
     @State private var text = ""
-    @State private var original = ""
+    /// The note when the editor opened: what «إلغاء» goes back to.
+    @State private var opened: Note?
     @State private var confirmDelete = false
-    @State private var discarded = false
+    @State private var confirmDiscard = false
+    @State private var notSaved = false
+    /// Set once a button has decided the note, so leaving the screen writes nothing more.
+    @State private var settled = false
     @FocusState private var focused: Bool
     @Environment(\.scenePhase) private var scenePhase
 
     private var existing: Note? { store.note(surah: target.surah, ayah: target.ayah) }
+    private var typed: String { NotesStore.clean(text) }
 
-    private func saveIfChanged() {
-        guard !discarded, NotesStore.clean(text) != NotesStore.clean(original) else { return }
+    /// Keeps the typing when the screen goes away without a button: a swipe down, or the app
+    /// leaving the foreground, where iOS may end it. It never deletes: an emptied editor leaves
+    /// the note that is there.
+    private func keepTyping() {
+        guard !settled, !typed.isEmpty, typed != existing?.text else { return }
         store.save(surah: target.surah, ayah: target.ayah, text: text)
-        original = text
+    }
+
+    /// Back to the note as it was, which also undoes a copy kept while the app was in the background.
+    private func discard() {
+        settled = true
+        if existing != opened { store.restore(opened, surah: target.surah, ayah: target.ayah) }
+        onClose()
+    }
+
+    private func save() {
+        guard !typed.isEmpty else {
+            // An emptied note is a deletion, and a deletion asks first.
+            if existing != nil { confirmDelete = true } else { discard() }
+            return
+        }
+        guard typed == existing?.text || store.save(surah: target.surah, ayah: target.ayah, text: text) else {
+            notSaved = true
+            return
+        }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        settled = true
+        onClose()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Button("إلغاء") { discarded = true; onClose() }
+                Button("إلغاء") {
+                    if typed != (opened?.text ?? "") { confirmDiscard = true } else { discard() }
+                }
                 Spacer()
                 Text(target.editorTitle).font(AppFont.ui(15, .semibold)).lineLimit(1)
                 Spacer()
-                Button("حفظ") {
-                    store.save(surah: target.surah, ayah: target.ayah, text: text)
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    discarded = true
-                    onClose()
-                }
-                    .font(AppFont.ui(15, .semibold))
+                Button("حفظ", action: save).font(AppFont.ui(15, .semibold))
             }
             if let quote = target.quote, !quote.isEmpty {
                 Text(quote.trimmingCharacters(in: .whitespaces))
@@ -87,22 +113,32 @@ struct NoteEditor: View {
         .padding(20)
         .background(colors.surface.ignoresSafeArea())
         .onAppear {
-            text = existing?.text ?? ""
-            original = text
-            if existing == nil { focused = true }
+            opened = existing
+            text = opened?.text ?? ""
+            if opened == nil { focused = true }
         }
-        .onDisappear(perform: saveIfChanged)
-        // iOS may end the app while it is in the background; keep what was typed.
-        .onChange(of: scenePhase) { _, phase in if phase != .active { saveIfChanged() } }
+        .onDisappear(perform: keepTyping)
+        .onChange(of: scenePhase) { _, phase in if phase != .active { keepTyping() } }
         .alert("حذف الملاحظة؟", isPresented: $confirmDelete) {
             Button("حذف", role: .destructive) {
-                store.delete(surah: target.surah, ayah: target.ayah)
-                discarded = true
+                guard store.delete(surah: target.surah, ayah: target.ayah) else { notSaved = true; return }
+                settled = true
                 onClose()
             }
             Button("إبقاء", role: .cancel) {}
         } message: {
             Text("ستُحذف الملاحظة على \(target.placeTitle) ولا يمكن استرجاعها إلا من نسخة احتياطية.")
+        }
+        .alert("تجاهل ما كتبته؟", isPresented: $confirmDiscard) {
+            Button("تجاهل", role: .destructive, action: discard)
+            Button("متابعة الكتابة", role: .cancel) {}
+        } message: {
+            Text(opened == nil ? "لن تُحفظ هذه الملاحظة." : "ستبقى الملاحظة كما كانت قبل التعديل.")
+        }
+        .alert("تعذّر الحفظ", isPresented: $notSaved) {
+            Button("حسناً", role: .cancel) {}
+        } message: {
+            Text("لم يُحفظ التغيير على الجهاز. حاول مرة أخرى.")
         }
     }
 }
@@ -117,7 +153,7 @@ struct NotesScreen: View {
     private var store: NotesStore { model.notes }
 
     var body: some View {
-        OverlayScreen(title: "ملاحظاتي", subtitle: "\(Arabic.digits(store.notes.count)) ملاحظة", onBack: model.close) {
+        OverlayScreen(title: "ملاحظاتي", subtitle: store.notes.isEmpty ? nil : ArabicText.notes(store.notes.count), onBack: model.close) {
             if store.notes.isEmpty {
                 VStack {
                     Spacer()

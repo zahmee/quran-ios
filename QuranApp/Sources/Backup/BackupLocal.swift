@@ -94,10 +94,11 @@ extension ReadingStore {
 }
 
 extension StatsStore {
-    func replaceAll(sessions: [ReadingSession], khatmas: [Khatma]) {
+    @discardableResult
+    func replaceAll(sessions: [ReadingSession], khatmas: [Khatma]) -> Bool {
         let rows = sessions
         let ks = khatmas
-        runInTransaction { db in
+        let ok = runInTransaction { db in
             try db.query("DELETE FROM sessions")
             try db.query("DELETE FROM khatmas")
             for s in rows {
@@ -110,12 +111,14 @@ extension StatsStore {
             }
         }
         reload()
+        return ok
     }
 }
 
 extension NotesStore {
-    func replaceAll(_ notes: [Note]) {
-        runInTransaction { db in
+    @discardableResult
+    func replaceAll(_ notes: [Note]) -> Bool {
+        let ok = runInTransaction { db in
             try db.query("DELETE FROM notes")
             for n in notes {
                 try db.query("INSERT INTO notes (surah, ayah, text, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)",
@@ -123,6 +126,7 @@ extension NotesStore {
             }
         }
         reloadAll()
+        return ok
     }
 }
 
@@ -169,12 +173,14 @@ extension ReaderModel {
         try BackupCodec.decode(data) { [data = self.data] s in data?.surah(s)?.ayahCount ?? 286 }
     }
 
-    /// Merges `incoming` into what is on this device, then applies it.
-    func restore(_ incoming: BackupSnapshot, takeDisplaySettings: Bool) {
+    /// Merges `incoming` into what is on this device, then applies it. False when the database
+    /// did not take it: settings, bookmarks and the page are then left alone. A merge only adds,
+    /// so whatever part was written loses nothing and a second try finishes it.
+    @discardableResult
+    func restore(_ incoming: BackupSnapshot, takeDisplaySettings: Bool) -> Bool {
         commitSession()
         let merged = BackupMerge.merge(local: localSnapshot(), incoming: incoming, takeDisplaySettings: takeDisplaySettings)
-        stats.replaceAll(sessions: merged.sessions, khatmas: merged.khatmas)
-        notes.replaceAll(merged.notes)
+        guard stats.replaceAll(sessions: merged.sessions, khatmas: merged.khatmas), notes.replaceAll(merged.notes) else { return false }
         store.applyBackupSettings(merged.settings)
         store.khatmaStartedAt = merged.khatmaStartedAt == 0 ? Self.nowMs : merged.khatmaStartedAt
         store.readPages = merged.read
@@ -186,5 +192,6 @@ extension ReaderModel {
         let page = min(max(merged.lastPage, 1), QuranData.pageCount)
         resetTracker(page: page)
         jump(to: page)
+        return true
     }
 }

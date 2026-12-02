@@ -48,7 +48,7 @@ struct MushafPageView: View {
                     }
                     .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in placement.scrollY = y }
                     .scrollIndicators(.hidden)
-                    .overlay(alignment: .bottom) { MoreBelowFade() }
+                    .modifier(MoreBelowHint())
                 } else {
                     // Mode 1 (whole page, centred) and mode 2 (stretched vertically, no crop).
                     let stretch = fillScreen ? max(1, H / ch) : 1
@@ -144,6 +144,27 @@ struct MushafPageView: View {
 private struct PageFrameKey: PreferenceKey {
     static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
+/// Shows the bottom fade over a scrolling page for as long as some of the page is still below,
+/// and takes it away at the page's end, where it would only darken the last line (spec 01 §4.5).
+/// The state lives here, so the page itself is not drawn again when the fade comes and goes.
+private struct MoreBelowHint: ViewModifier {
+    @State private var moreBelow = true
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { scroll in
+                // How much of the page lies under the bottom edge of its frame. Measured against
+                // the frame, not the scroll view's own reach: that runs on into the safe area by
+                // as much as its bottom inset, and the two cancel out.
+                let below = scroll.contentSize.height - scroll.contentOffset.y - scroll.containerSize.height
+                return below > 0.5
+            } action: { _, below in
+                withAnimation(.easeInOut(duration: 0.3)) { moreBelow = below }
+            }
+            .overlay(alignment: .bottom) { MoreBelowFade().opacity(moreBelow ? 1 : 0) }
+    }
 }
 
 /// Bottom fade hinting that the page continues below (filled-width mode only).
