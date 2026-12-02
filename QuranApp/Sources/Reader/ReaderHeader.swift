@@ -10,8 +10,9 @@ struct ReaderHeader: View {
     var sideMargin: CGFloat = 0
     /// Full screen: only settings, More, restore and the page number stay, laid out as this says.
     var corner: CornerControls?
-    /// Width beside the page on each side, for `CornerControls.gutters`.
-    var gutter: (leading: CGFloat, trailing: CGFloat) = (0, 0)
+    /// How far the bar's background reaches past its buttons on each side, to the page's own sides:
+    /// on a turned iPhone the page runs nearer the screen's sides than the buttons may go.
+    var band: (leading: CGFloat, trailing: CGFloat) = (0, 0)
     let perform: (HeaderAction) -> Void
 
     @Environment(\.appColors) private var colors
@@ -22,7 +23,7 @@ struct ReaderHeader: View {
     var body: some View {
         switch corner {
         case nil: bar
-        case .gutters(let restore): gutters(restore: restore)
+        case .column(let c): column(c)
         default: corners
         }
     }
@@ -76,27 +77,33 @@ struct ReaderHeader: View {
         .padding(.top, topInset > 0 ? 0 : 4)
     }
 
-    /// Landscape iPhone: the page fills the width between the two safe-area gutters, so the controls
-    /// stack in the gutters, against the page and above the camera's level. Settings and More keep
-    /// the sides they have in portrait, and the page number goes under the one on its leaf's side.
-    private func gutters(restore: Bool) -> some View {
-        let rightLeaf = model.currentPage % 2 == 1
-        // RTL: the first stack is the right one, and each stack's inner edge is toward the page.
-        return HStack(alignment: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                settingsButton()
-                if rightLeaf { cornerPage(width: btn) }
+    private enum Slot: Hashable { case settings, more, page, restore }
+
+    /// Landscape iPhone: the page runs from the camera to the far side of the screen, so the controls
+    /// stand in one column in the room on the camera's side, against the page: as many as fit above
+    /// the camera, the rest just below it.
+    private func column(_ c: CornerControls.Column) -> some View {
+        let slots: [Slot] = [.settings, .more] + (store.showButtonPage ? [.page] : []) + (c.restore ? [.restore] : [])
+        return ZStack(alignment: .top) {
+            VStack(spacing: 0) { ForEach(slots.prefix(c.above), id: \.self) { slot($0) } }
+                .padding(.top, CornerControls.topPadding)
+            if slots.count > c.above {
+                VStack(spacing: 0) { ForEach(slots.dropFirst(c.above), id: \.self) { slot($0) } }
+                    .padding(.top, c.belowTop)
             }
-            .frame(width: gutter.leading, alignment: .trailing)
-            Spacer(minLength: 0)
-            VStack(spacing: 0) {
-                moreMenu(bar: [], width: btn)
-                if restore { restoreButton(width: btn) }
-                if !rightLeaf { cornerPage(width: btn) }
-            }
-            .frame(width: gutter.trailing, alignment: .leading)
         }
-        .padding(.top, CornerControls.topPadding)
+        .frame(width: c.width, alignment: c.leading ? .trailing : .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: c.leading ? .topLeading : .topTrailing)
+    }
+
+    @ViewBuilder
+    private func slot(_ s: Slot) -> some View {
+        switch s {
+        case .settings: settingsButton()
+        case .more: moreMenu(bar: [], width: btn)
+        case .page: cornerPage(width: btn)
+        case .restore: restoreButton(width: btn)
+        }
     }
 
     /// The page number on a small paper-coloured leaf, its corner folded on the leaf's outer side.
@@ -148,7 +155,9 @@ struct ReaderHeader: View {
             }
         }
         .frame(height: singleRow ? btn + 4 : max(topInset - 6, btn) + chipRowHeight)
-        .background(colors.surface.shadow(.drop(color: .black.opacity(0.08), radius: 1, y: 1)))
+        .background(Rectangle().fill(colors.surface.shadow(.drop(color: .black.opacity(0.08), radius: 1, y: 1)))
+            .padding(.leading, -band.leading)
+            .padding(.trailing, -band.trailing))
     }
 
     private var chipRowHeight: CGFloat { (store.bigButtons ? 36 : 31) + 8 }

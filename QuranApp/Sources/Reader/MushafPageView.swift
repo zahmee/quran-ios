@@ -17,6 +17,8 @@ struct MushafPageView: View {
     /// False with vertical paging: a vertical scroll inside the vertical pager would swallow the
     /// drags that should turn the page, so the page is fitted instead (mode 2).
     var scrollsInside = true
+    /// Room kept above the page when it scrolls within itself (mode 3), which it scrolls up into.
+    var topRoom: CGFloat = 0
     let onLongPress: (AyahMarker, CGRect) -> Void
 
     @Environment(\.palette) private var palette
@@ -46,6 +48,7 @@ struct MushafPageView: View {
                                 }
                             })
                     }
+                    .contentMargins(.top, topRoom, for: .scrollContent)
                     .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in placement.scrollY = y }
                     .scrollIndicators(.hidden)
                     .modifier(MoreBelowHint())
@@ -155,10 +158,13 @@ private struct MoreBelowHint: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onScrollGeometryChange(for: Bool.self) { scroll in
-                // How much of the page lies under the bottom edge of its frame. Measured against
-                // the frame, not the scroll view's own reach: that runs on into the safe area by
-                // as much as its bottom inset, and the two cancel out.
-                let below = scroll.contentSize.height - scroll.contentOffset.y - scroll.containerSize.height
+                // How much further the page can scroll up. The offset runs from minus the top inset
+                // to the page's height and its bottom inset less the scroll view's whole height,
+                // which is the container and both insets: the bottom inset cancels out, the top one
+                // does not. Left out, the room kept above a page in full screen (9 pt on an
+                // iPhone 13) kept the fade at the page's end.
+                let below = scroll.contentSize.height - scroll.containerSize.height - scroll.contentInsets.top
+                    - scroll.contentOffset.y
                 return below > 0.5
             } action: { _, below in
                 withAnimation(.easeInOut(duration: 0.3)) { moreBelow = below }

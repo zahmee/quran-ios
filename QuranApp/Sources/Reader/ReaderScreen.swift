@@ -6,7 +6,9 @@ struct ReaderScreen: View {
     @Environment(\.appColors) private var colors
     @Environment(\.palette) private var palette
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.layoutDirection) private var direction
     @State private var backDrag: CGFloat = 0
+    @State private var orientation = InterfaceOrientationReader.current
 
     private var store: ReadingStore { model.store }
 
@@ -16,12 +18,23 @@ struct ReaderScreen: View {
             let singleRow = geo.size.width > geo.size.height || wide
             let fill = store.fill(wide: wide)
             let topInset = geo.safeAreaInsets.top
+            // Where the page starts on each side: on a turned iPhone, from the camera to the far side.
+            // The way the screen is turned is read from the scene as it is now: `orientation` hears
+            // of a turn only after the new size has been laid out, and the pager, resized a second
+            // time before it had put its page back, hung (iPhone 13).
+            let turned = InterfaceOrientationReader.current(or: orientation)
+            let sides = PageSides.layout(leadingInset: geo.safeAreaInsets.leading, trailingInset: geo.safeAreaInsets.trailing,
+                                         cameraLeading: PageSides.cameraLeading(turned, direction: direction),
+                                         margin: edgeMargin, model: DeviceInfo.modelIdentifier)
+            // The buttons themselves keep to the safe area, clear of the camera and the rounded corners.
+            let safe = (leading: edgeMargin + geo.safeAreaInsets.leading, trailing: edgeMargin + geo.safeAreaInsets.trailing)
             // Full screen: where the remaining controls go without covering the page.
             let corner = model.headerVisible ? nil : CornerControls.layout(
                 safeTop: topInset, sideInset: min(geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing),
-                margin: edgeMargin, screenHeight: geo.size.height + topInset + geo.safeAreaInsets.bottom,
+                sides: sides, screenHeight: geo.size.height + topInset + geo.safeAreaInsets.bottom,
+                bottomGap: pageBottomGap(strip: geo.safeAreaInsets.bottom),
                 button: store.bigButtons ? 40 : 32, showsPage: store.showButtonPage, model: DeviceInfo.modelIdentifier)
-            let inGutters = corner?.inGutters ?? false
+            let inColumn = corner?.inColumn ?? false
 
             ZStack {
                 colors.background.ignoresSafeArea()
@@ -29,16 +42,18 @@ struct ReaderScreen: View {
                 VStack(spacing: 0) {
                     if model.headerVisible {
                         ReaderHeader(model: model, wide: wide, singleRow: singleRow, topInset: topInset,
-                                     sideMargin: edgeMargin) { perform($0, wide: wide) }
-                            .padding(.leading, edgeMargin + geo.safeAreaInsets.leading)
-                            .padding(.trailing, edgeMargin + geo.safeAreaInsets.trailing)
+                                     sideMargin: edgeMargin,
+                                     band: (leading: max(safe.leading - sides.leading, 0),
+                                            trailing: max(safe.trailing - sides.trailing, 0))) { perform($0, wide: wide) }
+                            .padding(.leading, safe.leading)
+                            .padding(.trailing, safe.trailing)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
                     if let corner { Color.clear.frame(height: corner.pageTop) }
                     if store.showTopSurahBar { topSurahBar }
-                    pager(fill: fill)
-                        .padding(.leading, edgeMargin + geo.safeAreaInsets.leading)
-                        .padding(.trailing, edgeMargin + geo.safeAreaInsets.trailing)
+                    pager(fill: fill, topRoom: inColumn ? pageTopGap(sides: sides) : 0)
+                        .padding(.leading, sides.leading)
+                        .padding(.trailing, sides.trailing)
                         .padding(.bottom, pageBottomGap(strip: geo.safeAreaInsets.bottom))
                 }
                 .ignoresSafeArea()
@@ -46,14 +61,12 @@ struct ReaderScreen: View {
                 bottomStrip(strip: geo.safeAreaInsets.bottom)
 
                 if let corner {
-                    // In the gutters the controls use the room beside the page, so the row spans the
-                    // whole screen; otherwise it keeps to the page's own width.
+                    // The column uses the room beside the page, so it is laid out over the whole
+                    // screen; the other layouts keep to the page's own width.
                     ReaderHeader(model: model, wide: wide, singleRow: singleRow, topInset: topInset,
-                                 sideMargin: edgeMargin, corner: corner,
-                                 gutter: (leading: edgeMargin + geo.safeAreaInsets.leading,
-                                          trailing: edgeMargin + geo.safeAreaInsets.trailing)) { perform($0, wide: wide) }
-                        .padding(.leading, inGutters ? 0 : edgeMargin + geo.safeAreaInsets.leading)
-                        .padding(.trailing, inGutters ? 0 : edgeMargin + geo.safeAreaInsets.trailing)
+                                 sideMargin: edgeMargin, corner: corner) { perform($0, wide: wide) }
+                        .padding(.leading, inColumn ? 0 : safe.leading)
+                        .padding(.trailing, inColumn ? 0 : safe.trailing)
                         .frame(maxHeight: .infinity, alignment: .top)
                         .ignoresSafeArea()
                 }
@@ -109,6 +122,7 @@ struct ReaderScreen: View {
             .animation(.easeInOut(duration: 0.25), value: model.overlays)
             .animation(.easeInOut(duration: 0.2), value: model.toast)
         }
+        .background(InterfaceOrientationReader(orientation: $orientation))
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .sheet(isPresented: $model.showGoTo) {
@@ -199,16 +213,20 @@ struct ReaderScreen: View {
 
     // MARK: Pager (spec 01 §5)
 
-    /// The page to return to while the pager's size is changing. A plain reference: it is read and
-    /// written only inside the pager's own callbacks, and must not redraw the screen.
+    /// The page to return to while the pager is being put right, after its size changed or after it
+    /// came to rest between two pages. A plain reference: it is read and written only inside the
+    /// pager's own callbacks, and must not redraw the screen.
     private final class PendingResize {
         var page: Int?
     }
     @State private var resize = PendingResize()
 
-    /// Every page of the mushaf, each the size of the pager. `top` and `bottom` are kept clear
-    /// inside each page, for a pager whose scroll view is taller than the room the page shows in.
-    private func pages(fill: Bool, top: CGFloat = 0, bottom: CGFloat = 0) -> some View {
+    /// Every page of the mushaf, each the size of the pager. `top`, `bottom`, `leading` and
+    /// `trailing` are kept clear inside each page, for a pager whose scroll view is larger than the
+    /// room the page shows in. `topRoom` is room above a page that scrolls within itself, which it
+    /// scrolls into.
+    private func pages(fill: Bool, top: CGFloat = 0, bottom: CGFloat = 0, leading: CGFloat = 0, trailing: CGFloat = 0,
+                       topRoom: CGFloat = 0) -> some View {
         let colorIndex = store.bookmarkColorIndex
         let noteKeys = model.notes.ayahKeys
         return ForEach(1...QuranData.pageCount, id: \.self) { page in
@@ -224,13 +242,16 @@ struct ReaderScreen: View {
                 recitingKey: model.recitation.current?.verseKey,
                 stars: store.showReadingPosition && page == model.currentPage ? (model.data?.hizbStars[page] ?? []) : [],
                 starToken: page == model.currentPage ? model.positionToken : 0,
-                scrollsInside: !store.verticalPaging
+                scrollsInside: !store.verticalPaging,
+                topRoom: topRoom
             ) { marker, rect in
                 model.selected = marker
                 model.selectedScreenRect = rect
             }
             .padding(.top, top)
             .padding(.bottom, bottom)
+            .padding(.leading, leading)
+            .padding(.trailing, trailing)
             // Each page takes its size from the scroll view itself. Paging steps by the scroll view's
             // own size, and that can be a pixel off the size measured around it (386⅓ pt against
             // 386 pt after a change of appearance): sized from outside, the pixel added up page after
@@ -240,8 +261,21 @@ struct ReaderScreen: View {
         }
     }
 
+    /// Puts `page` back in the pager once a change to its layout has gone through. With `settle`,
+    /// it also counts as the page turned to.
+    private func putBack(_ page: Int, settle: Bool = false) {
+        resize.page = page
+        model.pagerPosition = nil
+        DispatchQueue.main.async {
+            guard let p = resize.page else { return }
+            resize.page = nil
+            model.pagerPosition = p
+            if settle, p != model.currentPage { model.onPageSettled(p) }
+        }
+    }
+
     @ViewBuilder
-    private func pager(fill: Bool) -> some View {
+    private func pager(fill: Bool, topRoom: CGFloat) -> some View {
         Group {
             if store.verticalPaging {
                 // Left to itself, a vertical scroll view reaches past its frame into the safe area
@@ -259,7 +293,24 @@ struct ReaderScreen: View {
                     .clipped()
                 }
             } else {
-                ScrollView(.horizontal) { LazyHStack(spacing: 0) { pages(fill: fill) }.scrollTargetLayout() }
+                // On a turned iPhone the pager runs past the safe area at the sides, and from there
+                // a horizontal scroll view reaches on to the screen's edges, as the vertical one does
+                // above and below. Left to itself it went back and forth between taking that reach
+                // as a content inset and not: the pages changed width each time, and the scroll
+                // position with them, without end (an iPhone 13 hung on being turned). So the reach
+                // is taken openly here too, each page keeps it clear at its sides, and the pager is
+                // clipped to its own room so the next page does not show in it.
+                GeometryReader { room in
+                    let reach = room.safeAreaInsets
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 0) {
+                            pages(fill: fill, leading: reach.leading, trailing: reach.trailing, topRoom: topRoom)
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .ignoresSafeArea(.container, edges: .horizontal)
+                    .clipped()
+                }
             }
         }
         .scrollTargetBehavior(.paging)
@@ -274,17 +325,21 @@ struct ReaderScreen: View {
             // Only along the way the pages run: the other length moves no page.
             let moved = store.verticalPaging ? new.height - old.height : new.width - old.width
             guard old.width > 0, old.height > 0, abs(moved) > 1 else { return }
-            resize.page = model.currentPage
-            model.pagerPosition = nil
-            DispatchQueue.main.async {
-                guard let p = resize.page else { return }
-                resize.page = nil
-                model.pagerPosition = p
-            }
+            putBack(model.currentPage)
         }
-        .onScrollPhaseChange { _, phase in
+        .onScrollPhaseChange { _, phase, context in
             // Not while a resize is being put right: where the pager rests then is not a page turn.
-            if phase == .idle, resize.page == nil, let p = model.pagerPosition { model.onPageSettled(p) }
+            guard phase == .idle, resize.page == nil, let p = model.pagerPosition else { return }
+            // Turned over from one landscape to the other while a page was turning, the pager
+            // came to rest part way between two pages (iPhone 18 Pro): put it on the page it shows.
+            let g = context.geometry
+            let step = store.verticalPaging ? g.containerSize.height : g.containerSize.width
+            let offset = store.verticalPaging ? g.contentOffset.y : g.contentOffset.x
+            if step > 0, abs(offset - (offset / step).rounded() * step) > 1 {
+                putBack(p, settle: true)
+                return
+            }
+            model.onPageSettled(p)
         }
         .onChange(of: store.verticalPaging) { _, _ in
             let p = model.currentPage
@@ -316,6 +371,14 @@ struct ReaderScreen: View {
         guard strip > 0 else { return 0 }
         let bar = store.showBottomJuzBar ? CGFloat(store.bottomJuzBarThickness) + 4 : 0
         return max(displayCorner.pageGap(margin: edgeMargin), bar)
+    }
+
+    /// Room above a turned page that starts at the screen's top edge, so the page's top corner on the
+    /// side without the camera clears the rounded screen corner, as the bottom gap does below. The
+    /// page scrolls up into it.
+    private func pageTopGap(sides: PageSides) -> CGFloat {
+        let margin = min(sides.leading, sides.trailing)
+        return margin >= displayCorner.extent ? 0 : displayCorner.pageGap(margin: margin)
     }
 
     /// The juz bar, right under the page in the bottom gap.
